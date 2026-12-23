@@ -101,7 +101,8 @@ fn kind_of(s: &PlannedSession) -> Option<StrengthSession> {
     }
 }
 
-/// Lays out the strength sessions from today to the plan's end, week by week, legs first.
+/// Lays out the strength sessions from today to the plan's end, week by week, legs first,
+/// one a day at most: a core session without a day of its own is left out that week.
 /// Done, skipped and pinned ones stay and count in the week they are in; a missed one is
 /// placed again only in its own week. An open one keeps its day while that day still fits,
 /// so a second run changes nothing. Everything open gets the present exercises.
@@ -153,16 +154,26 @@ pub fn lay_out(input: &StrengthInput) -> StrengthLayout {
             let mut mine: Vec<&PlannedSession> = open.iter().filter(in_week).copied().collect();
             mine.sort_by_key(|s| (s.date, s.id.clone()));
 
-            let pool: Vec<Day> = (0..7)
-                .map(|k| w.start.shift(k))
-                .filter(|d| *d >= today && *d <= end)
-                .filter(|d| if legs { legs_fit(input, *d) } else { core_fits(input, w.phase, *d) })
-                .filter(|d| days_of[g].iter().all(|o| d.since(*o).abs() >= APART))
-                .collect();
-            let chosen = pick(&pool, wanted, |set| {
+            // One strength session a day: a day the other group holds is taken.
+            let pool = |legs: bool| -> Vec<Day> {
+                let (own, other) = if legs { (&days_of[0], &days_of[1]) } else { (&days_of[1], &days_of[0]) };
+                (0..7)
+                    .map(|k| w.start.shift(k))
+                    .filter(|d| *d >= today && *d <= end)
+                    .filter(|d| if legs { legs_fit(input, *d) } else { core_fits(input, w.phase, *d) })
+                    .filter(|d| own.iter().all(|o| d.since(*o).abs() >= APART) && !other.contains(d))
+                    .collect()
+            };
+            let core_pool = pool(false);
+            let chosen = pick(&pool(legs), wanted, |set| {
                 let kept = set.iter().filter(|d| mine.iter().any(|s| s.date == **d)).count();
-                let good = |d: &&Day| if legs { input.days.get(d) == Some(&RideDay::Hard) } else { !days_of[0].contains(d) };
-                (kept, set.iter().filter(good).count())
+                if !legs {
+                    return (kept, 0, 0);
+                }
+                let hard = set.iter().filter(|d| input.days.get(d) == Some(&RideDay::Hard)).count();
+                // Between equals, the days that leave the most room for core.
+                let left: Vec<Day> = core_pool.iter().filter(|d| !set.contains(d)).copied().collect();
+                (kept, hard, pick(&left, count(w.phase, false), |_| (0, 0, 0)).len())
             });
 
             let mut kinds: Vec<StrengthSession> = match (legs, w.phase) {
@@ -234,7 +245,7 @@ fn core_fits(input: &StrengthInput, phase: Phase, d: Day) -> bool {
 
 /// Up to `wanted` days of `pool` far enough apart: the most of them, then the best `score`,
 /// then the earliest.
-fn pick(pool: &[Day], wanted: usize, score: impl Fn(&[Day]) -> (usize, usize)) -> Vec<Day> {
+fn pick(pool: &[Day], wanted: usize, score: impl Fn(&[Day]) -> (usize, usize, usize)) -> Vec<Day> {
     let mut best: Vec<Day> = Vec::new();
     for mask in 1u32..(1 << pool.len()) {
         if mask.count_ones() as usize > wanted {

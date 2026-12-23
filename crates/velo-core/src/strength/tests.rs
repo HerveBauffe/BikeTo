@@ -404,6 +404,7 @@ fn assert_rules(plan: &Plan, days: &BTreeMap<Day, RideDay>, sessions: &[PlannedS
     for v in [&legs, &core] {
         assert!(v.windows(2).all(|w| w[1].since(w[0]) >= 2), "{what}: too close {v:?}");
     }
+    assert!(legs.iter().all(|l| !core.contains(l)), "{what}: two on a day, legs {legs:?} core {core:?}");
     for l in &legs {
         assert!(matches!(days.get(l), Some(RideDay::Hard | RideDay::Easy)), "{what}: legs on {l}");
         let eve = days.get(&l.shift(1));
@@ -486,6 +487,30 @@ fn legs_prefer_hard_days() {
     assert_eq!(run.on(0, true), [1, 3]);
     // Core stays off the leg days when it can.
     assert!(run.on(0, false).iter().all(|k| ![1, 3].contains(k)), "{:?}", run.on(0, false));
+}
+
+#[test]
+fn one_a_day_when_the_week_is_short() {
+    use RideDay::*;
+    let mut run = Run::with([None, Some(Hard), Some(Hard), None, Some(Hard), Some(Easy), Some(Long)]);
+    // From Wednesday, nothing done: two legs, and one core on a day of its own.
+    run.go(d(MON).shift(2));
+    assert_eq!((run.on(0, true), run.on(0, false)), (vec![2, 4], vec![5]));
+    assert_eq!(run.go(d(MON).shift(2)), StrengthLayout::default());
+}
+
+#[test]
+fn no_legs_on_a_day_with_core_done() {
+    let mut run = Run::with(WEEK);
+    run.go(d(MON));
+    let tue = d(MON).shift(1);
+    let core = run.get(d(MON), false);
+    (core.date, core.pinned) = (tue, true);
+    run.go(d(MON));
+    assert!(!run.on(0, true).contains(&1), "the rider's core session holds Tuesday");
+    run.do_it(tue, false);
+    run.go(tue);
+    assert!(!run.on(0, true).contains(&1));
 }
 
 #[test]

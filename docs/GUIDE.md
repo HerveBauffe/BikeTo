@@ -80,7 +80,7 @@ The load of each week comes from your fitness and your fatigue, not from a fixed
 
 <img src="../assets/screenshots/strength.png" alt="A strength session" width="260">
 
-Short sessions, legs or core, placed around your rides so they don't ruin the hard ones. You need no weights, only a pull-up bar and a chair.
+Short sessions, legs or core, placed around your rides so they don't ruin the hard ones, one a day at most. You need no weights, only a pull-up bar and a chair.
 
 Your Garmin watch runs the session and counts the reps. BikeTo shows each exercise with a small moving figure and a short explanation. Exercises get harder as you do them, and you can say if a session was too hard or too easy.
 

@@ -54,6 +54,7 @@ I grew tired of having Garmin to record my workouts, intervals.icu to plan my tr
 
 - Progression on strength trainings and more fine-tuning over the proposed sets.
 - "Fit my Kit" strength sessions, with pull-up bars, weights, bench etc.
+- Fix the virtual gears feel
 
 # Build
 
