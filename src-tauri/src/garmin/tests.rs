@@ -1075,7 +1075,7 @@ fn a_ride_without_a_strap_takes_the_watch_heart_rate() {
     assert_eq!((r.errors, r.linked), (vec![], 1));
     let a = stored(&g.db, "ride");
     assert_eq!((a.avg_hr_bpm, a.max_hr_bpm, a.watch_hr, a.avg_power_w), (Some(140.0), Some(140), Some(true), Some(200.0)));
-    let view = analytics::activity_analysis_for(&g.db, "ride", NOW).unwrap();
+    let view = analytics::activity_analysis_for(&g.db, "ride").unwrap();
     assert!(view.hr.iter().all(|h| *h == Some(140)), "the chart has it");
     assert!(storage::fit_changed(g.db.dir(), "ride"), "WebDAV gets the new file");
     g.sync(NOW + HOUR);

@@ -21,7 +21,7 @@ This project includes code adapted from:
   Copyright (c) 2026 Divan Cronje — MIT License (licenses/Apex-Velo-Lab-MIT.txt)
   Used in: crates/velo-core/src/ride.rs (ERG soft start and anti-stall guard)
   Used in: crates/velo-core/src/analytics (CTL/ATL smoothing from velo-analytics.js;
-           mean-max power, power-curve envelope, CP/W' work-time fit, W'bal and
+           mean-max power, power-curve envelope, CP/W' work-time fit and
            Seiler/polarization from velo-power.js)
   Used in: crates/velo-core/src/plan (key-day scoring and week-fitting ideas
            from velo-block-planner.js; our own numbers)

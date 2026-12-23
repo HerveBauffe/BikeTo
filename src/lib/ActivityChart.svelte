@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Ride chart for the activity detail: power, heart rate and W′ balance as stacked panels that
+  // Ride chart for the activity detail: power and heart rate as stacked panels that
   // share the time axis (one y-scale each: no dual axis). Series are averaged into buckets that
   // fit the width. A shared cursor shows the values at that time; focus + left/right moves it
   // (big steps), hover / drag with a pointer.
@@ -22,12 +22,11 @@
   const GAP = 14;
   const AXIS = 20;
 
-  const len = $derived(Math.max(data.power.length, data.hr.length, data.wBal?.length ?? 0));
+  const len = $derived(Math.max(data.power.length, data.hr.length));
   const buckets = $derived(Math.max(2, Math.min(len, Math.floor((width - ML - MR) / 2))));
   const power = $derived(hasValues(data.power) ? downsample(data.power, buckets) : null);
   const hr = $derived(hasValues(data.hr) ? downsample(data.hr, buckets) : null);
-  const wbal = $derived(data.wBal && data.wBal.length ? downsample(data.wBal.map((j) => j / 1000), buckets) : null);
-  const n = $derived(Math.max(power?.length ?? 0, hr?.length ?? 0, wbal?.length ?? 0));
+  const n = $derived(Math.max(power?.length ?? 0, hr?.length ?? 0));
   const secPer = $derived(n ? len / n : 1);
   const x = $derived(linear(0, Math.max(1, n - 1), ML, Math.max(ML + 1, width - MR)));
 
@@ -43,10 +42,6 @@
     if (hr) {
       const lo = Math.max(0, Math.floor((min(hr) - 10) / 10) * 10);
       out.push({ key: "hr", label: "Heart rate", unit: "bpm", values: hr, h: 100, lo, hi: max(hr) + 5 });
-    }
-    if (wbal) {
-      const top = (data.cp?.wPrimeJ ?? 0) / 1000 || max(wbal) || 1;
-      out.push({ key: "wbal", label: "W′ balance", unit: "kJ", values: wbal, h: 90, lo: Math.min(0, min(wbal)), hi: top * 1.05 });
     }
     return out;
   });
@@ -65,7 +60,7 @@
   const xt = (t: number) => x(t / secPer);
   const valueAt = (p: Panel) => {
     const v = p.values[idx];
-    return v == null ? "—" : p.key === "wbal" ? v.toFixed(1) : String(Math.round(v));
+    return v == null ? "—" : String(Math.round(v));
   };
 
   function onPointer(e: PointerEvent) {
@@ -130,7 +125,6 @@
   .key { display: inline-block; width: 14px; height: 2px; border-radius: 1px; flex: none; }
   .key.power, .line.power, .mark.power { --c: var(--primary); }
   .key.hr, .line.hr, .mark.hr { --c: var(--neg); }
-  .key.wbal, .line.wbal, .mark.wbal { --c: #b583e0; }
   .key { background: var(--c); }
   .chart { margin-top: 0.4rem; border-radius: 8px; touch-action: pan-y; }
   svg { display: block; overflow: visible; }

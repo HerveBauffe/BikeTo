@@ -5,7 +5,7 @@
 //! Each [`Sample`] is one second (as in [`crate::activity`]); missing power counts
 //! as 0 W in the power series (like NP), and is skipped in time-in-zones.
 //!
-//! Mean-max and W′bal follow Apex-Velo-Lab `js/velo-power.js` (`mmp`, `wbalStep`;
+//! Mean-max follows Apex-Velo-Lab `js/velo-power.js` (`mmp`;
 //! MIT). hrTSS is Banister's TRIMP (Banister 1991, male weighting 0.64·e^(1.92·x))
 //! normalised so one hour at LTHR = 100, the convention of TrainingPeaks' hrTSS.
 
@@ -232,31 +232,6 @@ pub fn mean_max(power: &[f64], duration_s: u32) -> Option<f64> {
         best = best.max(sum);
     }
     Some(best / d as f64)
-}
-
-/// W′ balance (J) after each second, Skiba's differential model (Skiba et al.
-/// 2015, Froncioni–Clarke form, as in Apex-Velo-Lab `velo-power.js` `wbalStep`):
-/// above CP `W′bal −= P − CP`; at or below CP `W′bal += (CP − P)·(W′ − W′bal)/W′`.
-/// Starts full; never above W′, but may go negative (the CP model is then too
-/// optimistic for this ride: keep it visible). Empty when CP or W′ is not positive.
-pub fn w_prime_balance(power: &[f64], cp_w: f64, w_prime_j: f64) -> Vec<f64> {
-    if !(cp_w > 0.0 && w_prime_j > 0.0 && cp_w.is_finite() && w_prime_j.is_finite()) {
-        return Vec::new();
-    }
-    let mut bal = w_prime_j;
-    power
-        .iter()
-        .map(|&p| {
-            let p = if p.is_finite() { p.max(0.0) } else { 0.0 };
-            if p > cp_w {
-                bal -= p - cp_w;
-            } else {
-                bal += (cp_w - p) * (w_prime_j - bal) / w_prime_j;
-            }
-            bal = bal.min(w_prime_j);
-            bal
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -513,29 +488,5 @@ mod tests {
         assert_eq!(v["seilerS"][2], 11);
         assert_eq!(v["hrSource"], false);
         assert_eq!(serde_json::from_value::<RideAnalysis>(v).unwrap(), a);
-    }
-
-    #[test]
-    fn w_prime_balance_model() {
-        // CP 250, W′ 20 kJ. 60 s at 350 W burns 6 kJ.
-        let mut p = vec![350.0; 60];
-        let b = w_prime_balance(&p, 250.0, 20_000.0);
-        assert_eq!(b.len(), 60);
-        assert!(close(b[0], 19_900.0, 1e-9));
-        assert!(close(b[59], 14_000.0, 1e-9));
-        // Recovery at 150 W: first second +100 × 6000/20000 = +30 J.
-        p.extend([150.0; 600]);
-        let b = w_prime_balance(&p, 250.0, 20_000.0);
-        assert!(close(b[60], 14_030.0, 1e-9));
-        assert!(b[659] > 19_000.0 && b[659] <= 20_000.0);
-        // At CP: unchanged. Never above W′.
-        let b = w_prime_balance(&[250.0, 0.0, 0.0], 250.0, 20_000.0);
-        assert!(b.iter().all(|x| *x == 20_000.0));
-        // Can go negative.
-        let b = w_prime_balance(&[1250.0; 30], 250.0, 20_000.0);
-        assert!(close(*b.last().unwrap(), -10_000.0, 1e-9));
-        // No model.
-        assert!(w_prime_balance(&[300.0], 0.0, 20_000.0).is_empty());
-        assert!(w_prime_balance(&[300.0], 250.0, 0.0).is_empty());
     }
 }

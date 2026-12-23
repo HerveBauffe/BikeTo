@@ -161,10 +161,6 @@ export interface ActivityAnalysis {
   power: (number | null)[];
   hr: (number | null)[];
   cadence: (number | null)[];
-  /** W′ balance (J) per second with `cp`; null without power or CP model. */
-  wBal: number[] | null;
-  /** The current 90-day CP model. */
-  cp: CpModel | null;
 }
 
 // ---- commands ----

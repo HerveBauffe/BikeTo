@@ -20,15 +20,13 @@ use velo_core::activity::{Activity, NewActivity, Source, Sport};
 use velo_core::analytics::fit_import::{self, Decoded};
 use velo_core::analytics::workout_fit::{fit_workout, WorkoutFit};
 use velo_core::analytics::{
-    self as an, ANALYSIS_VERSION, CpModel, Dashboard, Day, Fitness, Goals, HrProfile,
+    self as an, ANALYSIS_VERSION, Dashboard, Day, Fitness, Goals, HrProfile,
     RideAnalysis,
 };
 use velo_core::plan::PlannedSession;
 
 /// Two activities of the same sport family starting this close are the same one.
 pub const DUPLICATE_WINDOW_MS: i64 = 120_000;
-/// Window of the CP model used for W′bal (same as the dashboard's 90-day curve).
-pub const CP_WINDOW_MS: i64 = 90 * 86_400_000;
 
 /// Managed state: whether this launch's backfill ran (the mutex also makes a second
 /// caller wait for a backfill in progress).
@@ -235,20 +233,11 @@ pub struct ActivityAnalysis {
     pub power: Vec<Option<f64>>,
     pub hr: Vec<Option<u8>>,
     pub cadence: Vec<Option<f64>>,
-    /// W′ balance (J) per second with [`Self::cp`]; `None` without power or CP model.
-    pub w_bal: Option<Vec<f64>>,
-    /// The current 90-day CP model.
-    pub cp: Option<CpModel>,
 }
 
-pub fn activity_analysis_for(db: &Db, id: &str, now_ms: i64) -> Result<ActivityAnalysis, String> {
-    let (a, acts) = {
-        let conn = db.conn();
-        let a = storage::get::<Activity>(&conn, id)?.filter(|a| !a.deleted).ok_or("Activity not found")?;
-        (a, storage::list::<Activity>(&conn)?)
-    };
-    let cp = an::critical_power(&an::power_curve(&acts, Some(now_ms - CP_WINDOW_MS)));
-    let mut out = ActivityAnalysis { analysis: a.analysis, cp, ..Default::default() };
+pub fn activity_analysis_for(db: &Db, id: &str) -> Result<ActivityAnalysis, String> {
+    let a = storage::get::<Activity>(&db.conn(), id)?.filter(|a| !a.deleted).ok_or("Activity not found")?;
+    let mut out = ActivityAnalysis { analysis: a.analysis, ..Default::default() };
     let path = storage::fit_path(db.dir(), id);
     if !path.exists() {
         return Ok(out); // e.g. an activity synced without its file
@@ -258,12 +247,6 @@ pub fn activity_analysis_for(db: &Db, id: &str, now_ms: i64) -> Result<ActivityA
     out.power = d.samples.iter().map(|s| s.power_w).collect();
     out.hr = d.samples.iter().map(|s| s.hr_bpm).collect();
     out.cadence = d.samples.iter().map(|s| s.cadence_rpm).collect();
-    if let Some(cp) = cp
-        && out.power.iter().any(Option::is_some)
-    {
-        let p: Vec<f64> = out.power.iter().map(|p| p.unwrap_or(0.0)).collect();
-        out.w_bal = Some(an::w_prime_balance(&p, cp.cp_w, cp.w_prime_j));
-    }
     Ok(out)
 }
 
@@ -272,7 +255,7 @@ pub async fn activity_analysis(app: AppHandle, id: String, tz_offset_min: Option
     crate::wear::tz(tz_offset_min);
     blocking(app, move |app| {
         ensure_backfill(app);
-        activity_analysis_for(&app.state::<Db>(), &id, storage::now_ms())
+        activity_analysis_for(&app.state::<Db>(), &id)
     })
     .await
 }
@@ -1288,17 +1271,14 @@ mod tests {
         let a = app_ride("a", T0);
         storage::put(&db.conn(), &a).unwrap();
         // no FIT file: the stored analysis, empty series
-        let r = activity_analysis_for(&db, "a", T0).unwrap();
+        let r = activity_analysis_for(&db, "a").unwrap();
         assert_eq!(r.analysis, a.analysis);
-        assert!(r.power.is_empty() && r.w_bal.is_none());
+        assert!(r.power.is_empty());
         storage::write_atomic(&storage::fit_path(db.dir(), "a"), &fit(Sport::IndoorCycling, T0, "R")).unwrap();
-        let r = activity_analysis_for(&db, "a", T0).unwrap();
+        let r = activity_analysis_for(&db, "a").unwrap();
         assert_eq!((r.power.len(), r.hr.len(), r.cadence.len()), (120, 120, 120));
         assert_eq!(r.power[0], Some(200.0));
-        assert!(r.cp.is_none() && r.w_bal.is_none(), "2 min of data: no CP model");
-        let v = serde_json::to_value(&r).unwrap();
-        assert!(v.get("wBal").is_some() && v.get("cp").is_some());
-        assert!(activity_analysis_for(&db, "zz", T0).is_err());
+        assert!(activity_analysis_for(&db, "zz").is_err());
 
         let d = dashboard_for(&db, T0, 60, 42).unwrap();
         assert_eq!(d.base.today, Day::of_ms(T0, 60));

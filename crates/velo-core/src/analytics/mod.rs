@@ -34,7 +34,7 @@ pub use polarization::{PolarModel, Polarization, polarization};
 pub use power::{CpModel, CurvePoint, critical_power, power_curve};
 pub use ride::{
     ANALYSIS_VERSION, AnalysisInput, BEST_DURATIONS_S, Best, HrProfile, RideAnalysis, analyze,
-    hr_tss, mean_max, w_prime_balance,
+    hr_tss, mean_max,
 };
 pub use stats::{SportFilter, Stats, stats};
 

@@ -233,9 +233,6 @@
         <p class="muted">The chart is not available ({detailError}).</p>
       {:else if detail && hasSeries}
         <ActivityChart data={detail} ftpW={a.ftpW} {targets} />
-        {#if !detail.wBal && hasValues(detail.power)}
-          <p class="hint muted">W′ balance needs efforts of 3 to 20 min in the last 90 days.</p>
-        {/if}
       {:else if detail}
         <p class="muted">No recorded samples for this activity (no FIT file on this device).</p>
       {/if}
