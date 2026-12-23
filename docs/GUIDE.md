@@ -1,0 +1,153 @@
+# BikeTo guide
+
+What the app does and how it works, as of version 1.0.0. For download and build, see the [README](../README.md).
+
+- [Getting started](#getting-started)
+- [Today](#today)
+- [Riding](#riding)
+- [Training plan](#training-plan)
+- [Strength](#strength)
+- [Workout library](#workout-library)
+- [Progress](#progress)
+- [Gear](#gear)
+- [Garmin Connect](#garmin-connect)
+- [Your data](#your-data)
+- [Good to know](#good-to-know)
+
+## Getting started
+
+1. In **Settings › You**, enter your FTP and weight. Heart rate values are optional.
+2. In **Settings › Devices**, pair your trainer, and your heart-rate strap and Zwift controller if you have them. They reconnect on their own afterwards. No trainer at hand? **Simulate** gives you a fake one to try the app.
+3. In **Settings › Training**, say how much you ride, your experience, your goal and your weak spots. Plans and generated workouts use it.
+4. Create a plan, or just pick a workout.
+
+The app has four tabs: Today, Progress, Library and Gear. The calendar and the settings open from the icons at the top of Today.
+
+## Today
+
+<img src="../assets/screenshots/today.png" alt="Today" width="260">
+
+Your week, with today's session first. Tap a day to see it, swipe to change week.
+
+When life gets in the way, **Change** on a session lets you pick less time, another day, an easier session, or skip it. You see what happens to the rest of the week before you confirm, and you can undo it.
+
+**My time** does the same for the next 7 days: set how long you have each day, or turn a day off, and the plan follows.
+
+The calendar icon opens the month, where you can drag sessions around, and the history of all your rides. You can also add a group ride there, and the plan works around it.
+
+## Riding
+
+<img src="../assets/screenshots/ride.png" alt="Riding a workout" width="260">
+
+Pick a session or a workout and start. In ERG mode the trainer sets the resistance for you, you just pedal.
+
+- Make the whole workout harder or easier at any time, from 50 to 150 %.
+- Skip a step, go back, or pause.
+- The resistance comes back gently when you start pedalling again, and backs off if you are about to stall.
+- **Free ride** has no workout: you ride with 24 virtual gears.
+- Turn the phone on its side for bigger numbers.
+- On Android, the ride goes on with the screen off. The lock screen shows your power and the time left, with a pause button, and beeps tell you when a step is about to change.
+
+If the app closes in the middle of a ride, you can continue it where it stopped. At the end you get a summary, you can say how hard it felt, and export the ride as a FIT file.
+
+### Controls
+
+| | Zwift controller | Keyboard |
+|---|---|---|
+| Play / pause | A | Space |
+| Menu | B | Escape |
+| Harder / easier (5 %) | Up / down | Up / down |
+| Next / previous step (press twice on the controller) | Right / left | Right / left |
+| Forward / back 1 min | Y / Z | Page Up / Page Down |
+| Shift, or 1 % harder / easier in ERG | Shift buttons | + / - |
+
+You can change the controller buttons in **Settings › Ride**. The controller only works while riding, not in the rest of the app.
+
+## Training plan
+
+Choose a goal, a length or your races, the days and time you have, and a style: polarized or sweet spot. BikeTo builds the whole plan, and then keeps it up to date:
+
+- **It follows what you really do.** Miss a session or ride more than planned, and the next days are laid out again.
+- **It leaves you time to recover**, with rest days every week and a lighter week after each block of 3 to 5 weeks (2 to 4 if you are new to training).
+- **It watches your fatigue.** If you are too tired, today's hard session gets easier. You can undo it.
+- **You have the last word.** A session you move or change stays that way. **Reset** gives it back to the plan.
+
+You can put several races in one plan, each with a type and a priority. The plan makes sure you arrive fresh, above all for the main ones.
+
+The load of each week comes from your fitness and your fatigue, not from a fixed table. The time you give is a maximum, not a target to fill.
+
+## Strength
+
+<img src="../assets/screenshots/strength.png" alt="A strength session" width="260">
+
+Short sessions, legs or core, placed around your rides so they don't ruin the hard ones. You need no weights, only a pull-up bar and a chair.
+
+Your Garmin watch runs the session and counts the reps. BikeTo shows each exercise with a small moving figure and a short explanation. Exercises get harder as you do them, and you can say if a session was too hard or too easy.
+
+Don't want it? Turn it off in **Settings › Training**.
+
+## Workout library
+
+<img src="../assets/screenshots/library.png" alt="Workout library" width="260">
+
+18 workouts are included, from recovery to VO2max, with a ramp test and a 20 min FTP test. To add your own:
+
+- **Generate**: choose a type and a length, and get three proposals. **Pick for me** chooses the type from your profile.
+- **Blocks**: build it by dragging blocks.
+- **Import** a `.zwo` file. You can export to `.zwo` too.
+
+## Progress
+
+<img src="../assets/screenshots/progress.png" alt="Progress" width="260">
+
+- **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good.
+- **Totals**: distance, time and climbing by week, month and year, compared with last year.
+- **Power curve**: your best power for every duration.
+
+The main terms:
+
+| | |
+|---|---|
+| **FTP** | The power you can hold for about an hour. All targets come from it. |
+| **NP** | Normalized power: what the ride felt like, counting the surges. |
+| **IF** | Intensity: NP divided by FTP. |
+| **TSS** | The load of a ride. One hour at FTP is 100. |
+| **CTL** | Fitness: your load over about 6 weeks. |
+| **ATL** | Fatigue: your load over about a week. |
+| **Form** | Fitness minus fatigue. |
+| **Monotony** | How much your days look alike. Lower is better. |
+
+Rides without power use heart rate instead. If your FTP changes, your old rides keep the FTP you had at the time.
+
+## Gear
+
+<img src="../assets/screenshots/gear.png" alt="Gear" width="260">
+
+Add your bikes and their parts, then the maintenance they need: every so many km, hours, or days. Each ride counts on the right bike, the drawing shows what is worn, and Today tells you when something is due. When you move a part to another bike, it keeps its mileage.
+
+## Garmin Connect
+
+Sign in from **Settings › Connections**. BikeTo then:
+
+- brings in your activities, weight, FTP and heart rate values, and your whole history if you ask for it;
+- sends the next two weeks of rides and strength sessions to your Garmin calendar;
+- finds which bike you used, from your Garmin gear.
+
+BikeTo never uploads your rides to Garmin. If you want them there, record on your watch at the same time: BikeTo recognises that it is the same ride.
+
+Garmin has no official access for personal apps, so this can break if they change something.
+
+## Your data
+
+Everything is stored on your device and works offline. There is no BikeTo server.
+
+- **Several devices**: sync them through your own WebDAV server, such as Nextcloud, in **Settings › Connections**.
+- **Backup**: save everything to one zip file in **Settings › More**. Restoring adds to what you have and never wipes it.
+
+## Good to know
+
+- This is a personal project, made for how I train. Not everything has been tested in real life yet.
+- The app is in English only.
+- Virtual gears can feel uneven. ERG is the main mode.
+- Rides shorter than one minute are not saved.
+- Garmin sleep and HRV are not used. BikeTo only shows Garmin's readiness score.
