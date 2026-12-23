@@ -908,7 +908,7 @@
           {:else}
             {#if garmin.importNote}<p class="remap-err" role="alert">{garmin.importNote}</p>{/if}
             {#if confirmImport}
-              <p class="hint">Downloads every activity from your Garmin account, about one per second. You can keep using BikeTo; it stops if you start a ride.</p>
+              <p class="hint">Downloads every activity from your Garmin account, about one per second, then reads your past FTP, max HR and threshold HR from them and works out the old rides again with those. You can keep using BikeTo; it stops if you start a ride.</p>
             {/if}
             <div class="actions">
               <span class="muted small">{historyLine(gs)}</span>

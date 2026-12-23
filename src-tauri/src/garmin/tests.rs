@@ -766,7 +766,7 @@ fn history_is_kept_in_the_state_file() {
     let mut g = setup();
     save(&g.db, &Session::default()).unwrap();
     save_state(&g.db, &g.st).unwrap();
-    g.st.history = Some(HistoryState { started_at: 1, finished_at: Some(2), imported: 3, skipped: 4, failed: 5 });
+    g.st.history = Some(HistoryState { started_at: 1, finished_at: Some(2), imported: 3, skipped: 4, failed: 5, thresholds: 6 });
     store_run(&g.db, g.st.clone());
     assert_eq!(load_state(&g.db).unwrap().history, g.st.history);
     // and a regular run leaves it alone

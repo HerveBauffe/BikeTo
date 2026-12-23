@@ -17,6 +17,9 @@
 
   const meta = $derived(METRICS[metric]);
   const rows = $derived(entriesOf(all, metric));
+  /** The newest entries shown at first: an imported history can hold dozens. */
+  const FEW = 5;
+  let showAll = $state(false);
   const today = $derived(dayOf());
   const current = $derived(currentEntry(all, metric));
   const counter = requestCounter();
@@ -92,7 +95,7 @@
   <div class="hist" aria-label="{meta.label} history">
     <h3>{meta.label} history</h3>
     <ul>
-      {#each rows as e (e.id)}
+      {#each showAll ? rows : rows.slice(0, FEW) as e (e.id)}
         <li class:current={current?.id === e.id}>
           {#if editing === e.id}
             <div class="edit">
@@ -119,11 +122,15 @@
         </li>
       {/each}
     </ul>
+    {#if rows.length > FEW}
+      <button class="more" aria-expanded={showAll} onclick={() => (showAll = !showAll)}>{showAll ? "Show fewer" : `Show all ${rows.length}`}</button>
+    {/if}
   </div>
 {/if}
 
 <style>
   .hist { margin: 0.2rem 0 0.8rem; }
+  .more { margin-top: 0.3rem; background: transparent; font-weight: 600; }
   h3 { margin: 0 0 0.3rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
   ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
   li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.8rem; padding: 0.3rem 0.5rem; border-radius: 0.5rem; }

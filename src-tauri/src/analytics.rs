@@ -46,6 +46,10 @@ fn ensure_backfill(app: &AppHandle) {
     }
 }
 
+/// The `analysis.version` of a ride whose FTP or HR values changed and that is still to be
+/// re-analysed (and then synced, unlike a newer analysis version).
+pub const TO_REDO: u32 = 0;
+
 /// The activity needs (re)analysis.
 fn stale(a: &Activity) -> bool {
     a.analysis.as_ref().is_none_or(|x| x.version < ANALYSIS_VERSION)
@@ -95,11 +99,12 @@ pub fn reanalyze(db: &Db, now_ms: i64, scope: Scope, touch: bool, tz: i32) -> us
                 }
             };
             fresh.reanalyze(&decoded.samples, ftp, hr);
-            fresh.set_ascent(decoded.ascent_m);
+            fresh.set_file_values(&decoded);
         } else if !(matches!(scope, Scope::Ids(_)) && a.avg_power_w.is_some() && fresh.rederive_load(ftp)) {
             continue; // nothing to rebuild from
         }
         warn_if_inflated(&fresh);
+        let touch = touch || a.analysis.as_ref().is_some_and(|x| x.version == TO_REDO);
         match write_analysis(db, &fresh, now_ms, touch) {
             Ok(true) => n += 1,
             Ok(false) => log::info!("analysis backfill: activity {} is gone, skipped", a.id),
@@ -233,11 +238,30 @@ pub struct ActivityAnalysis {
     pub power: Vec<Option<f64>>,
     pub hr: Vec<Option<u8>>,
     pub cadence: Vec<Option<f64>>,
+    /// The rider's weight that day: the file's, else that of the nearest ride with one.
+    pub weight_kg: Option<f64>,
+}
+
+/// How far (ms) another ride's weight still stands for this one's.
+const WEIGHT_WINDOW_MS: i64 = 60 * 86_400_000;
+
+fn weight_at(conn: &rusqlite::Connection, a: &Activity) -> Result<Option<f64>, String> {
+    let of = |a: &Activity| a.analysis.as_ref().and_then(|x| x.rider.weight_kg);
+    if let Some(w) = of(a) {
+        return Ok(Some(w));
+    }
+    let near = storage::list::<Activity>(conn)?.into_iter().filter_map(|x| Some(((x.start_time - a.start_time).abs(), of(&x)?)));
+    Ok(near.filter(|x| x.0 <= WEIGHT_WINDOW_MS).min_by_key(|x| x.0).map(|x| x.1))
 }
 
 pub fn activity_analysis_for(db: &Db, id: &str) -> Result<ActivityAnalysis, String> {
-    let a = storage::get::<Activity>(&db.conn(), id)?.filter(|a| !a.deleted).ok_or("Activity not found")?;
-    let mut out = ActivityAnalysis { analysis: a.analysis, ..Default::default() };
+    let (a, weight_kg) = {
+        let conn = db.conn();
+        let a = storage::get::<Activity>(&conn, id)?.filter(|a| !a.deleted).ok_or("Activity not found")?;
+        let w = weight_at(&conn, &a)?;
+        (a, w)
+    };
+    let mut out = ActivityAnalysis { analysis: a.analysis, weight_kg, ..Default::default() };
     let path = storage::fit_path(db.dir(), id);
     if !path.exists() {
         return Ok(out); // e.g. an activity synced without its file
@@ -476,7 +500,7 @@ fn build(d: &Decoded, id: String, meta: &ImportMeta, ftp_w: Option<f64>, hr: Opt
     if d.distance_m.is_some() {
         a.distance_m = d.distance_m;
     }
-    a.set_ascent(d.ascent_m);
+    a.set_file_values(d);
     a.garmin_id = meta.garmin_id;
     warn_if_inflated(&a);
     Ok(a)

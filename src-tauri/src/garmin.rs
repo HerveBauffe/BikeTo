@@ -212,6 +212,9 @@ pub struct HistoryState {
     /// No FIT file, or one that could not be read.
     #[serde(default)]
     pub failed: u32,
+    /// Past FTP, max HR and LTHR values found in the files (D-51).
+    #[serde(default)]
+    pub thresholds: u32,
 }
 
 /// `garmin:history` payload.
@@ -1005,7 +1008,7 @@ fn fill_heart_rate(db: &Db, a: &Activity, watch: &[u8], now_ms: i64, tz: i32) ->
     edit_activity(db, &a.id, now_ms, |a| {
         a.set_heart_rate(&decoded.samples);
         a.reanalyze(&decoded.samples, ftp, hr);
-        a.set_ascent(decoded.ascent_m);
+        a.set_file_values(&decoded);
         a.watch_hr = Some(true);
         Ok(())
     })
@@ -1519,6 +1522,19 @@ pub async fn garmin_history_import(app: AppHandle, tz_offset_min: Option<i32>) -
     }
     if matches!(r, Err(Stop::Auth(_))) {
         st.auth_expired = true;
+    }
+    if r.is_ok() {
+        let handle = app.clone();
+        let filled = tauri::async_runtime::spawn_blocking(move || crate::thresholds::fill_from_files(&handle.state::<Db>(), &handle.state::<Rides>(), now, tz)).await;
+        match filled.map_err(|e| e.to_string()).and_then(|x| x) {
+            Ok((n, ids)) => {
+                if let Some(h) = st.history.as_mut() {
+                    h.thresholds = n as u32;
+                }
+                crate::analytics::reanalyze_in_background(&app, ids);
+            }
+            Err(e) => log::warn!("Garmin history: past FTP and heart rate values: {e}"),
+        }
     }
     let h = st.history.clone().unwrap_or_default();
     store_run(&db, st);

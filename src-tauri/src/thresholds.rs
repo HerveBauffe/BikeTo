@@ -18,7 +18,7 @@ use crate::plan::blocking;
 use velo_core::activity::{Activity, Source};
 use velo_core::analytics::Day;
 use velo_core::hr_zones::HrZones;
-use velo_core::threshold::{Metric, Threshold, ThresholdSource, Thresholds, current_entry, impacted};
+use velo_core::threshold::{Metric, Threshold, ThresholdSource, Thresholds, current_entry, impacted, missing_from_files, SEED_PREFIX};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -199,7 +199,7 @@ pub fn migrate(db: &Db, now_ms: i64, tz: i32) -> usize {
     }
     let mut n = 0;
     for (i, (metric, value, from)) in entries.into_iter().enumerate() {
-        let e = Threshold { id: format!("seed-{}-{from}", metric_key(metric)), updated_at: now_ms + i as i64, deleted: false, metric, value, from, source: ThresholdSource::Manual };
+        let e = Threshold { id: format!("{SEED_PREFIX}{}-{from}", metric_key(metric)), updated_at: now_ms + i as i64, deleted: false, metric, value, from, source: ThresholdSource::Manual };
         match storage::put(&conn, &e) {
             Ok(_) => n += 1,
             Err(err) => log::warn!("threshold migration: {err}"),
@@ -209,6 +209,49 @@ pub fn migrate(db: &Db, now_ms: i64, tz: i32) -> usize {
         log::info!("threshold history seeded with {n} entries");
     }
     n
+}
+
+/// Date the past FTP, max HR and LTHR from the values in Garmin's cycling files (running has
+/// its own on the watch), before the first entry of the history (D-51). An entry the rider
+/// deleted does not come back. Returns how many were added and the activities to re-analyse.
+pub fn fill_from_files(db: &Db, rides: &Rides, now_ms: i64, tz: i32) -> Result<(usize, HashSet<String>)> {
+    crate::analytics::backfill(db, now_ms); // files analysed before their values were read
+    let conn = db.conn();
+    let mut acts = storage::list::<Activity>(&conn)?;
+    acts.retain(|a| a.source != Source::App && a.sport.is_cycling());
+    acts.sort_by_key(|a| a.start_time);
+    let files: Vec<_> = acts.iter().filter_map(|a| Some((Day::of_ms(a.start_time, tz), a.analysis.as_ref()?.rider))).collect();
+    let before = snapshot(&conn);
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let mut n = 0;
+    for (metric, value, from) in missing_from_files(&before.entries, &files) {
+        // the same id on every device, so that two imports merge
+        let id = format!("garmin-{}-{from}", metric_key(metric));
+        if storage::get::<Threshold>(&tx, &id)?.is_some() {
+            continue;
+        }
+        storage::put(&tx, &Threshold { id, updated_at: now_ms, deleted: false, metric, value, from, source: ThresholdSource::Garmin })?;
+        n += 1;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    if n == 0 {
+        return Ok((0, HashSet::new()));
+    }
+    derive_rider(&conn, rides, now_ms, tz)?;
+    let ids = impacted_ids(&conn, &before, &snapshot(&conn), tz)?;
+    // Years of rides take a while: marked, those left when the app closes are done at the
+    // next start.
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    for id in ids.iter().filter(|id| storage::fit_path(db.dir(), id).exists()) {
+        if let Some(mut a) = storage::get::<Activity>(&tx, id)?
+            && let Some(x) = a.analysis.as_mut()
+        {
+            x.version = crate::analytics::TO_REDO;
+            storage::put_derived(&tx, &a)?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok((n, ids))
 }
 
 // ---------------------------------------------------------------------------
@@ -381,4 +424,51 @@ pub async fn hr_zones_set(app: AppHandle, zones: Option<HrZones>, tz_offset_min:
         Ok(s)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn past_values_come_from_the_garmin_files() {
+        use velo_core::analytics::{RiderThen, ANALYSIS_VERSION};
+        let db = crate::testutil::test_db();
+        storage::save_rider_settings(&db.conn(), 250.0, 70.0, 1).unwrap();
+        let ride = |id: &str, source, days: i64, ftp: f64| {
+            let mut a = crate::testutil::activity(id, velo_core::activity::Sport::Cycling, source, crate::testutil::NOW - days * crate::testutil::DAY_MS);
+            a.analysis.as_mut().unwrap().rider = RiderThen { ftp_w: Some(ftp), ..Default::default() };
+            assert_eq!(a.analysis.as_ref().unwrap().version, ANALYSIS_VERSION);
+            storage::put(&db.conn(), &a).unwrap();
+        };
+        ride("old", Source::Garmin, 400, 200.0);
+        ride("own", Source::App, 300, 111.0);
+        ride("mid", Source::Garmin, 200, 230.0);
+        ride("new", Source::Garmin, 5, 240.0);
+        crate::testutil::store_with_fit(&db, &crate::testutil::stored(&db, "old"));
+        let today = Day::of_ms(crate::testutil::NOW, 60);
+        storage::put(&db.conn(), &crate::testutil::ftp_entry("typed", 250.0, today.shift(-10))).unwrap();
+        let rides = Rides::default();
+        let fill = || fill_from_files(&db, &rides, crate::testutil::NOW, 60).unwrap();
+
+        let (n, ids) = fill();
+        assert_eq!((n, ids), (2, ["old", "own", "mid"].map(String::from).into()));
+        let th = snapshot(&db.conn());
+        assert_eq!([400, 201, 200, 11, 5].map(|d| th.ftp_at(today.shift(-d)).unwrap()), [200.0, 200.0, 230.0, 230.0, 250.0]);
+        assert_eq!(storage::rider_settings(&db.conn()).unwrap().unwrap().ftp_w, 250.0, "today's FTP stays");
+        // the app closed before the re-analysis: the next start does it, and syncs it
+        let was = crate::testutil::stored(&db, "old");
+        assert_eq!(was.ftp_w, Some(250.0));
+        assert_eq!(crate::analytics::backfill(&db, crate::testutil::NOW), 1);
+        let redone = crate::testutil::stored(&db, "old");
+        assert_eq!(redone.ftp_w, Some(200.0));
+        assert!(redone.updated_at > was.updated_at);
+        assert_eq!(crate::analytics::backfill(&db, crate::testutil::NOW), 0);
+        assert_eq!(fill().0, 0, "once");
+        // deleted by the rider: it stays deleted
+        let entries = storage::list::<Threshold>(&db.conn()).unwrap();
+        for e in entries.iter().filter(|e| e.source == ThresholdSource::Garmin) {
+            delete_entry(&db, &rides, &e.id, crate::testutil::NOW, 60).unwrap();
+        }
+        assert_eq!(fill().0, 0);
+    }
 }

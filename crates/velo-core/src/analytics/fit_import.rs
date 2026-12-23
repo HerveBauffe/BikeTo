@@ -20,7 +20,8 @@
 //!   distance = last record `distance`, else integrated speed.
 //! - **Name**: workout `wkt_name`, else session or sport-message `name`.
 //! - **Threshold power**: session `threshold_power`, else zones_target
-//!   `functional_threshold_power`.
+//!   `functional_threshold_power`. Maximum and threshold heart rate: zones_target, else
+//!   time_in_zone. Weight: user_profile.
 //! - **Ascent**: `total_ascent` summed over the sessions, else from the record
 //!   altitudes ([`climbed`]).
 //!
@@ -36,7 +37,9 @@ use fitparser::profile::MesgNum;
 use fitparser::{ErrorKind, FitDataRecord, Value};
 
 use crate::activity::Sport;
+use crate::analytics::ride::RiderThen;
 use crate::analytics::workout_fit::Lap;
+use crate::threshold::Metric;
 use crate::ride::Sample;
 
 /// Longest gap between records (s) filled by holding the last values.
@@ -65,7 +68,8 @@ pub struct Decoded {
     pub distance_m: Option<f64>,
     /// 1 Hz grid, pauses removed, `t_s` = 0..n. Target and segment are `None`.
     pub samples: Vec<Sample>,
-    pub threshold_power_w: Option<f64>,
+    /// The rider's values that day; the FTP is the threshold power.
+    pub rider: RiderThen,
     /// Metres climbed; `None` without a session value or any altitude.
     pub ascent_m: Option<f64>,
     /// Laps as ranges of `samples` (end exclusive); empty when the file has none.
@@ -334,6 +338,19 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, ImportError> {
                 .find_map(|m| number(m, "functional_threshold_power").and_then(ftp))
         });
 
+    let bpm = |name: &str, metric: Metric| {
+        of(MesgNum::ZonesTarget)
+            .chain(of(MesgNum::TimeInZone))
+            .find_map(|m| number(m, name).and_then(|v| metric.check(v).ok()))
+            .map(|v| v as u16)
+    };
+    let rider = RiderThen {
+        ftp_w: threshold_power_w,
+        max_hr: bpm("max_heart_rate", Metric::MaxHr),
+        lthr_bpm: bpm("threshold_heart_rate", Metric::Lthr),
+        weight_kg: of(MesgNum::UserProfile).find_map(|m| number(m, "weight")).filter(|w| (30.0..=250.0).contains(w)),
+    };
+
     Ok(Decoded {
         start_time_ms,
         sport,
@@ -342,7 +359,7 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, ImportError> {
         duration_s,
         distance_m,
         samples,
-        threshold_power_w,
+        rider,
         ascent_m,
         laps: laps(&of(MesgNum::Lap).collect::<Vec<_>>(), &times),
     })
@@ -526,7 +543,7 @@ mod tests {
         assert_eq!(d.duration_s, 600);
         assert_eq!(d.samples.len(), 600);
         assert!((d.distance_m.unwrap() - 5000.0).abs() < 0.1);
-        assert_eq!(d.threshold_power_w, Some(250.0));
+        assert_eq!(d.rider, RiderThen { ftp_w: Some(250.0), ..Default::default() });
         for (i, (got, want)) in d.samples.iter().zip(&s).enumerate() {
             assert_eq!(got.t_s, i as u32);
             assert_eq!(got.power_w, want.power_w);
@@ -535,6 +552,22 @@ mod tests {
             assert!((got.speed_kmh.unwrap() - 30.0).abs() < 0.01);
             assert_eq!((got.target_w, got.segment), (None, None));
         }
+    }
+
+    #[test]
+    fn the_riders_values_that_day() {
+        // zones_target (7): max HR 1, threshold HR 2, FTP 3; user_profile (3): weight 4, max HR 11
+        let of = |max: u8, lthr: u8, weight: u16| {
+            let bytes = fit_file(|w| {
+                w.msg(2, 3, &[(4, V::U16(Some(weight))), (11, V::U8(Some(185)))]);
+                w.msg(3, 7, &[(1, V::U8(Some(max))), (2, V::U8(Some(lthr))), (3, V::U16(Some(240)))]);
+                power_records(w, 0..5);
+            });
+            decode(&bytes).unwrap().rider
+        };
+        let all = RiderThen { ftp_w: Some(240.0), max_hr: Some(208), lthr_bpm: Some(187), weight_kg: Some(66.5) };
+        assert_eq!(of(208, 187, 665), all);
+        assert_eq!(of(0, 0, 5930), RiderThen { ftp_w: Some(240.0), ..Default::default() }, "unset or absurd");
     }
 
     #[test]

@@ -83,6 +83,7 @@ describe("full history import", () => {
     expect(historyLine(h({ finishedAt: at, imported: 1 }))).toBe("Full history imported (9 Dec 2026, 1 activity)");
     expect(historyLine(h({ finishedAt: at }))).toBe("Full history up to date (9 Dec 2026)");
     expect(historyLine(h({ finishedAt: at, imported: 40, failed: 2 }))).toBe("Full history imported (9 Dec 2026, 40 activities, 2 could not be read)");
+    expect(historyLine(h({ finishedAt: at, thresholds: 78 }))).toBe("Full history up to date (9 Dec 2026, 78 past FTP and heart rate values)");
     expect(historyLine(h({ finishedAt: at, failed: 1 }))).toBe("Full history up to date (9 Dec 2026, 1 could not be read)");
   });
   it("names the button", () => {

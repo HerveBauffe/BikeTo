@@ -129,7 +129,7 @@ Add your bikes and their parts, then the maintenance they need: every so many km
 
 Sign in from **Settings › Connections**. BikeTo then:
 
-- brings in your activities, weight, FTP and heart rate values, and your whole history if you ask for it;
+- brings in your activities, weight, FTP and heart rate values, and your whole history if you ask for it, with the FTP and heart rate values you had at the time, so that old rides are judged by those;
 - sends the next two weeks of rides and strength sessions to your Garmin calendar;
 - finds which bike you used, from your Garmin gear.
 

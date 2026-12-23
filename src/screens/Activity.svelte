@@ -148,6 +148,7 @@
       { label: "Heart rate", value: num(a.avgHrBpm), unit: "bpm", sub: max(a.maxHrBpm) },
       { label: "Cadence", value: num(a.avgCadenceRpm), unit: "rpm" },
       { label: "Energy", value: num(a.kj), unit: "kJ" },
+      ...(detail?.weightKg ? [{ label: "Weight", value: num(detail.weightKg, 1), unit: "kg", sub: a.npW ? `${num(a.npW / detail.weightKg, 1)} W/kg normalized` : null }] : []),
     ];
   });
 

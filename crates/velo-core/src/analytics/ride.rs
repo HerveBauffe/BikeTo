@@ -16,7 +16,7 @@ use crate::ride::Sample;
 use crate::zones::{ZONE_COUNT, zone_index};
 
 /// Bump when [`analyze`] changes, so stored analyses are recomputed (backfill).
-pub const ANALYSIS_VERSION: u32 = 4;
+pub const ANALYSIS_VERSION: u32 = 5;
 
 /// Mean-max durations stored per ride (s).
 pub const BEST_DURATIONS_S: &[u32] = &[
@@ -112,6 +112,20 @@ pub struct RideAnalysis {
     /// Metres climbed, from the FIT file (D-58); `None` without altitude.
     #[serde(default)]
     pub ascent_m: Option<f64>,
+    /// The rider's values when the file was recorded.
+    #[serde(default)]
+    pub rider: RiderThen,
+}
+
+/// The rider's values a FIT file carries: those the watch or head unit used that day.
+/// Garmin's default maximum heart rate (185) is not one of them.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RiderThen {
+    pub ftp_w: Option<f64>,
+    pub max_hr: Option<u16>,
+    pub lthr_bpm: Option<u16>,
+    pub weight_kg: Option<f64>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
@@ -188,7 +202,8 @@ pub fn analyze(input: &AnalysisInput) -> RideAnalysis {
         hr_zone_s,
         seiler_s,
         hr_source,
-        ascent_m: None, // not in the samples, see `Activity::set_ascent`
+        ascent_m: None, // not in the samples, see `Activity::set_file_values`
+        rider: RiderThen::default(),
     }
 }
 
@@ -480,6 +495,7 @@ mod tests {
             seiler_s: Some([3, 7, 11]),
             hr_source: false,
             ascent_m: Some(120.0),
+            rider: RiderThen { ftp_w: Some(250.0), ..Default::default() },
         };
         let v = serde_json::to_value(&a).unwrap();
         assert_eq!(v["hrTss"], 42.0);

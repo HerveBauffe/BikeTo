@@ -28,6 +28,8 @@ export interface RideAnalysis {
   hrSource: boolean;
   /** Metres climbed, from the FIT file; null without altitude. */
   ascentM?: number | null;
+  /** The rider's values in the FIT file. */
+  rider?: { ftpW: number | null; maxHr: number | null; lthrBpm: number | null; weightKg: number | null };
 }
 
 // ---- dashboard ----
@@ -161,6 +163,8 @@ export interface ActivityAnalysis {
   power: (number | null)[];
   hr: (number | null)[];
   cadence: (number | null)[];
+  /** The rider's weight that day; null when no ride around it has one. */
+  weightKg: number | null;
 }
 
 // ---- commands ----

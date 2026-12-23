@@ -6,7 +6,7 @@
 //! Pure logic: the storage and re-analysis live in `src-tauri/src/thresholds.rs`.
 
 use crate::activity::Activity;
-use crate::analytics::{Day, HrProfile};
+use crate::analytics::{Day, HrProfile, RiderThen};
 use crate::hr_zones::HrZones;
 use serde::{Deserialize, Serialize};
 
@@ -146,6 +146,64 @@ pub fn impacted(acts: &[Activity], before: &Thresholds, after: &Thresholds, tz_o
         .collect()
 }
 
+/// Ids of the entries made up when a history starts, from what the rider had typed.
+pub const SEED_PREFIX: &str = "seed-";
+
+/// A value lasting fewer rides than half of this is another device's, not a new one.
+const MEDIAN_RIDES: usize = 5;
+
+impl Metric {
+    /// A smaller change is not worth an entry.
+    const fn step(self) -> f64 {
+        match self {
+            Metric::Ftp => 3.0,
+            Metric::MaxHr | Metric::Lthr => 2.0,
+        }
+    }
+}
+
+/// The past values in the ride files (`(day, values)`, oldest first), as the entries that
+/// are missing from the history. Only the time before the first real entry is filled:
+/// whatever the rider or a sync has dated stays the last word from there on.
+pub fn missing_from_files(entries: &[Threshold], files: &[(Day, RiderThen)]) -> Vec<(Metric, f64, Day)> {
+    let mut out: Vec<(Metric, f64, Day)> = vec![];
+    for metric in [Metric::Ftp, Metric::MaxHr, Metric::Lthr] {
+        let live: Vec<&Threshold> = entries.iter().filter(|e| !e.deleted && e.metric == metric).collect();
+        let end = live.iter().filter(|e| !e.id.starts_with(SEED_PREFIX)).map(|e| e.from).min();
+        let mut days: Vec<(Day, f64)> = vec![];
+        for (day, r) in files {
+            let v = match metric {
+                Metric::Ftp => r.ftp_w,
+                Metric::MaxHr => r.max_hr.map(f64::from),
+                Metric::Lthr => r.lthr_bpm.map(f64::from),
+            };
+            let Some(v) = v.and_then(|v| metric.check(v).ok()) else { continue };
+            match days.last_mut() {
+                Some(last) if last.0 == *day => last.1 = v,
+                _ => days.push((*day, v)),
+            }
+        }
+        let mut found: Vec<(Day, f64)> = vec![];
+        for (i, &(day, _)) in days.iter().enumerate() {
+            if end.is_some_and(|e| day >= e) {
+                break;
+            }
+            let half = (MEDIAN_RIDES / 2).min(i).min(days.len() - 1 - i);
+            let mut near: Vec<f64> = days[i - half..=i + half].iter().map(|d| d.1).collect();
+            near.sort_by(f64::total_cmp);
+            let v = near[half];
+            let seed = live.iter().filter(|e| e.from <= day).map(|e| (e.from, e.value)).max_by_key(|e| e.0);
+            let now = found.last().copied().into_iter().chain(seed).max_by_key(|e| e.0);
+            let taken = live.iter().any(|e| e.from == day);
+            if !taken && now.is_none_or(|n| (n.1 - v).abs() >= metric.step()) {
+                found.push((day, v));
+            }
+        }
+        out.extend(found.into_iter().map(|(day, v)| (metric, v, day)));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,5 +330,25 @@ mod tests {
         let before = th(vec![entry("a", Metric::Ftp, 250.0, d(-100))]);
         assert_eq!(impacted_by(&acts, &before, |t| t.entries[0].value = 260.0), vec![1]);
         assert!(impacted_by(&acts, &before, |_| {}).is_empty());
+    }
+
+    #[test]
+    fn files_fill_the_time_before_the_first_entry() {
+        let d = |n: i32| Day::parse("2026-01-01").unwrap().shift(n);
+        let ftp = |vals: &[f64]| -> Vec<(Day, RiderThen)> {
+            vals.iter().enumerate().map(|(i, v)| (d(i as i32), RiderThen { ftp_w: Some(*v), ..Default::default() })).collect()
+        };
+        let entry = |id: &str, value: f64, from: Day| Threshold {
+            id: id.into(), updated_at: 1, deleted: false, metric: Metric::Ftp, value, from, source: ThresholdSource::Manual,
+        };
+        let got = |e: &[Threshold], v: &[f64]| missing_from_files(e, &ftp(v)).into_iter().map(|x| (x.1, x.2)).collect::<Vec<_>>();
+        let steps = [161.0, 161.0, 161.0, 240.0, 241.0, 240.0, 184.0, 240.0, 240.0, 260.0, 260.0, 260.0];
+        let all = [(161.0, d(0)), (240.0, d(3)), (260.0, d(9))];
+        assert_eq!(got(&[], &steps), all, "changes only, without the odd one out");
+        assert_eq!(got(&[entry("x", 300.0, d(9))], &steps), all[..2], "not from the rider's own entry on");
+        assert_eq!(got(&[entry("x", 161.0, d(0))], &steps), [], "nor again");
+        // a value made up at the start doesn't hide what the files say
+        assert_eq!(got(&[entry("seed-ftp-x", 300.0, d(4))], &steps), [(161.0, d(0)), (240.0, d(3)), (240.0, d(5)), (260.0, d(9))]);
+        assert_eq!(got(&[], &[]), []);
     }
 }

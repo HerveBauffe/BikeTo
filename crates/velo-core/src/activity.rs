@@ -376,11 +376,12 @@ impl Activity {
         self.max_hr_bpm = s.max_hr_bpm;
     }
 
-    /// Store the ascent read from the FIT file on the analysis, which
+    /// Store the ascent and the rider's values read from the FIT file on the analysis, which
     /// [`Self::from_samples`] and [`Self::reanalyze`] build without it.
-    pub fn set_ascent(&mut self, ascent_m: Option<f64>) {
+    pub fn set_file_values(&mut self, file: &crate::analytics::fit_import::Decoded) {
         if let Some(a) = &mut self.analysis {
-            a.ascent_m = ascent_m;
+            a.ascent_m = file.ascent_m;
+            a.rider = file.rider;
         }
     }
 

@@ -24,7 +24,8 @@ export interface SyncReport {
 }
 
 /** The full history import (D-42); `finishedAt` null = running, or stopped before the end. */
-export interface HistoryState { startedAt: number; finishedAt: number | null; imported: number; skipped: number; failed: number }
+export interface HistoryState { startedAt: number; finishedAt: number | null; imported: number; skipped: number; failed: number;
+  /** Past FTP, max HR and LTHR values found. */ thresholds?: number }
 /** `garmin:history` payload: `total` is 0 while Garmin's list is being read. */
 export interface HistoryProgress { listed: number; done: number; total: number }
 
@@ -143,8 +144,9 @@ export function historyLine(s: GarminStatus | null): string {
   const n = `${h.imported} ${h.imported === 1 ? "activity" : "activities"}`;
   if (h.finishedAt == null) return `Not finished: ${n} imported so far`;
   const bad = h.failed ? `, ${h.failed} could not be read` : "";
+  const past = h.thresholds ? `, ${h.thresholds} past FTP and heart rate ${h.thresholds === 1 ? "value" : "values"}` : "";
   const when = dayMonthYear(h.finishedAt);
-  return h.imported ? `Full history imported (${when}, ${n}${bad})` : `Full history up to date (${when}${bad})`;
+  return h.imported ? `Full history imported (${when}, ${n}${past}${bad})` : `Full history up to date (${when}${past}${bad})`;
 }
 
 export function importLabel(s: GarminStatus | null): string {
