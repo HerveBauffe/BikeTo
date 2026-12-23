@@ -128,6 +128,25 @@ fn not_a_multistatus() {
 // URLs
 
 #[test]
+fn local_addresses() {
+    let local = |s: &str| is_local(s.parse().unwrap());
+    for ip in ["192.168.178.12", "10.0.0.1", "172.16.4.2", "169.254.1.1", "100.64.0.1", "fd2c:7b06::1", "fe80::1", "::ffff:192.168.1.2"] {
+        assert!(local(ip), "{ip}");
+    }
+    for ip in ["1.1.1.1", "172.32.0.1", "100.128.0.1", "2a02:a000::1", "127.0.0.1"] {
+        assert!(!local(ip), "{ip}");
+    }
+}
+
+#[test]
+fn servers_on_the_local_network() {
+    assert!(block_on(on_local_network("192.168.178.12")));
+    assert!(block_on(on_local_network("http://[fd00::1]:8080/dav")));
+    assert!(!block_on(on_local_network("https://1.1.1.1/remote.php/")));
+    assert!(!block_on(on_local_network("not a url")));
+}
+
+#[test]
 fn dav_roots() {
     assert_eq!(dav_root("https://cloud.example.com", "me"), "https://cloud.example.com/remote.php/dav/files/me/");
     assert_eq!(dav_root(" cloud.example.com/ ", "me@mail.com"), "https://cloud.example.com/remote.php/dav/files/me%40mail.com/");

@@ -1,6 +1,6 @@
 //! The phone's side of a ride: a foreground service that keeps it running with the screen off,
 //! its notification, and the sounds. `velo_core::alerts` decides, `RidePlugin.kt` performs.
-//! Everywhere but Android this does nothing.
+//! It also asks for access to the local network. Everywhere but Android this does nothing.
 
 use tauri::plugin::TauriPlugin;
 use tauri::AppHandle;
@@ -22,7 +22,26 @@ mod android {
     use tauri::{AppHandle, Manager, Wry};
     use tokio::sync::mpsc;
 
-    pub struct Phone(pub mpsc::UnboundedSender<Msg>);
+    pub struct Phone(pub mpsc::UnboundedSender<Msg>, pub PluginHandle<Wry>);
+
+    #[derive(serde::Deserialize)]
+    struct Answer {
+        granted: bool,
+    }
+
+    /// The question waits for the app to be on screen: after a minute it counts as a no.
+    pub async fn local_network(app: &AppHandle) -> bool {
+        let Some(plugin) = app.try_state::<Phone>().map(|p| p.1.clone()) else { return true };
+        let ask = plugin.run_mobile_plugin_async::<Answer>("localNetwork", ());
+        match tokio::time::timeout(std::time::Duration::from_secs(60), ask).await {
+            Ok(Ok(a)) => a.granted,
+            Ok(Err(e)) => {
+                log::warn!("local network permission: {e}");
+                true
+            }
+            Err(_) => false,
+        }
+    }
 
     /// Performs the messages one after the other, so they keep their order without the ride
     /// ever waiting for the phone.
@@ -63,12 +82,23 @@ pub fn init() -> TauriPlugin<tauri::Wry> {
                 use tauri::Manager;
                 let plugin = _api.register_android_plugin("com.biketo.app", "RidePlugin")?;
                 let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-                _app.manage(android::Phone(tx));
+                _app.manage(android::Phone(tx, plugin.clone()));
                 tauri::async_runtime::spawn(android::run(_app.clone(), plugin, rx));
             }
             Ok(())
         })
         .build()
+}
+
+/// Whether the app may reach the local network (Android 17 asks the rider, once or twice).
+pub async fn local_network(app: &AppHandle) -> bool {
+    #[cfg(target_os = "android")]
+    return android::local_network(app).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        true
+    }
 }
 
 pub fn send(app: &AppHandle, m: Msg) {

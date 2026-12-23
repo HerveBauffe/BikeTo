@@ -17,6 +17,17 @@ pub struct Client {
     slots: tokio::sync::Semaphore,
 }
 
+/// Whether the server of `url` answers at a local address. `false` when its name is unknown.
+pub async fn on_local_network(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(&super::normalize_url(url)) else { return false };
+    let Some(host) = url.host_str() else { return false };
+    let host = host.trim_matches(['[', ']']);
+    match tokio::net::lookup_host((host, url.port_or_known_default().unwrap_or(443))).await {
+        Ok(mut found) => found.any(|a| super::is_local(a.ip())),
+        Err(_) => false,
+    }
+}
+
 fn http() -> reqwest::Client {
     use std::sync::OnceLock;
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();

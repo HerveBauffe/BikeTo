@@ -141,7 +141,7 @@ Garmin has no official access for personal apps, so this can break if they chang
 
 Everything is stored on your device and works offline. There is no BikeTo server.
 
-- **Several devices**: sync them through your own WebDAV server, such as Nextcloud, in **Settings › Connections**.
+- **Several devices**: sync them through your own WebDAV server, such as Nextcloud, in **Settings › Connections**. If your server is at home, Android 17 asks if BikeTo can use nearby devices: say yes, that also covers your local network.
 - **Backup**: save everything to one zip file in **Settings › More**. Restoring adds to what you have and never wipes it.
 
 ## Good to know

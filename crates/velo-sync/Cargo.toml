@@ -15,7 +15,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 hmac = "0.13"
 sha1 = "0.11"
 base64 = "0.23"
-tokio = { version = "1", features = ["time", "sync"] }
+tokio = { version = "1", features = ["time", "sync", "net"] }
 percent-encoding = "2"
 # TLS: rustls with ring and Mozilla's roots, so Android needs no platform verifier (JNI) and no cmake.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }

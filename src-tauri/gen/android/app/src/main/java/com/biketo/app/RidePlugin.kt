@@ -7,9 +7,12 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 @InvokeArg
@@ -33,11 +36,14 @@ class SoundArgs {
   lateinit var sound: String
 }
 
+private const val LOCAL_NETWORK = "localNetwork"
+
 /**
- * The phone's side of a ride (`src-tauri/src/phone.rs`): the foreground service with its
- * notification, the sounds, and how the screen behaves. Rust decides, this only performs.
+ * The phone's side of the app (`src-tauri/src/phone.rs`): during a ride, the foreground
+ * service with its notification, the sounds, and how the screen behaves; and the permission
+ * to reach a server at home. Rust decides, this only performs.
  */
-@TauriPlugin
+@TauriPlugin(permissions = [Permission(strings = ["android.permission.ACCESS_LOCAL_NETWORK"], alias = LOCAL_NETWORK)])
 class RidePlugin(private val activity: Activity) : Plugin(activity) {
   private var sounds: RideSounds? = null
 
@@ -56,6 +62,22 @@ class RidePlugin(private val activity: Activity) : Plugin(activity) {
     (activity as MainActivity).setRiding(true, args.keepScreenOn)
     invoke.resolve()
   }
+
+  /** Whether the app may reach the local network; asks the rider when it may not yet. */
+  @Command
+  fun localNetwork(invoke: Invoke) {
+    if (mayReachLocalNetwork()) invoke.resolve(JSObject().put("granted", true))
+    else requestPermissionForAlias(LOCAL_NETWORK, invoke, "localNetworkAnswer")
+  }
+
+  @PermissionCallback
+  fun localNetworkAnswer(invoke: Invoke) {
+    invoke.resolve(JSObject().put("granted", mayReachLocalNetwork()))
+  }
+
+  /** Before Android 17 every app may. */
+  private fun mayReachLocalNetwork() = Build.VERSION.SDK_INT < 37 ||
+    activity.checkSelfPermission("android.permission.ACCESS_LOCAL_NETWORK") == PackageManager.PERMISSION_GRANTED
 
   @Command
   fun update(invoke: Invoke) {

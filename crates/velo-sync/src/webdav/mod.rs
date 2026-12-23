@@ -15,7 +15,7 @@ mod propfind;
 #[cfg(any(test, feature = "test-util"))]
 pub mod fake;
 
-pub use client::Client;
+pub use client::{on_local_network, Client};
 pub use plan::{plan_fit, plan_records, FitPlan, Index, IndexEntry, LocalRec, RecordPlan, RemoteRec};
 pub use propfind::{parse_multistatus, DavResponse};
 
@@ -133,6 +133,17 @@ pub fn plain_root(url: &str) -> String {
 pub fn normalize_url(url: &str) -> String {
     let url = url.trim();
     if url.contains("://") { url.to_string() } else { format!("https://{url}") }
+}
+
+/// An address Android 17 counts as the local network: private, link-local or carrier-shared.
+pub(crate) fn is_local(ip: std::net::IpAddr) -> bool {
+    match ip.to_canonical() {
+        std::net::IpAddr::V4(a) => {
+            let [x, y, ..] = a.octets();
+            a.is_private() || a.is_link_local() || (x == 100 && (64..128).contains(&y))
+        }
+        std::net::IpAddr::V6(a) => a.is_unique_local() || a.is_unicast_link_local(),
+    }
 }
 
 fn with_slash(s: &str) -> String {

@@ -776,14 +776,26 @@ async fn fit_step<S: RemoteStore>(
 fn readable(e: &DavError) -> String {
     match e {
         DavError::Auth => "Wrong user or app password".into(),
-        DavError::Network(_) => "Server not found".into(),
+        DavError::Network(m) => {
+            log::warn!("sync: {m}");
+            "Can't reach the server. Check its address and your connection.".into()
+        }
         _ => "Not a WebDAV folder".into(),
     }
 }
 
+/// Android 17 lets an app reach a server at home only once the rider agrees.
+async fn may_reach(app: &AppHandle, cfg: &WebdavConfig) -> Result<()> {
+    if webdav::on_local_network(&cfg.url).await && !crate::phone::local_network(app).await {
+        return Err("Your server is on your local network, and BikeTo may not use it. Allow it in the Android settings: Apps, BikeTo, Permissions, Nearby devices.".into());
+    }
+    Ok(())
+}
+
 /// Find the DAV root (Nextcloud form first, then the URL as is), create the folder and
 /// `format.json`. Returns the remote root (DAV root + folder, ending with `/`).
-async fn connect(cfg: &WebdavConfig) -> Result<String> {
+async fn connect(app: &AppHandle, cfg: &WebdavConfig) -> Result<String> {
+    may_reach(app, cfg).await?;
     let url = webdav::normalize_url(&cfg.url);
     let nc = Client::new(&webdav::dav_root(&url, &cfg.user), &cfg.user, &cfg.password);
     let dav = match nc.list("").await {
@@ -878,8 +890,15 @@ async fn webdav_pass(app: &AppHandle, full: bool, prev: Option<SyncReport>) -> O
     let cfg = load_config(&db)?;
     let now = storage::now_ms();
     let mut idx = match load_index(&db).filter(|i| !i.remote_root.is_empty()) {
-        Some(i) => i,
-        None => match connect(&cfg).await {
+        Some(i) => {
+            if let Err(m) = may_reach(app, &cfg).await {
+                let mut r = prev.unwrap_or(SyncReport { at: now, ..Default::default() });
+                r.errors.push(format!("Sync: {m}"));
+                return Some(r);
+            }
+            i
+        }
+        None => match connect(app, &cfg).await {
             Ok(root) => SyncIndex::new(&root),
             Err(m) => {
                 let mut r = prev.unwrap_or(SyncReport { at: now, ..Default::default() });
@@ -1005,6 +1024,7 @@ pub async fn sync_status(app: AppHandle) -> Result<SyncStatus> {
 /// Test the connection (DAV root, folder, `format.json`) and save it.
 #[tauri::command]
 pub async fn sync_configure(
+    app: AppHandle,
     db: State<'_, Db>,
     ws: State<'_, WebdavSync>,
     url: String,
@@ -1023,7 +1043,7 @@ pub async fn sync_configure(
     if cfg.url.is_empty() || cfg.user.is_empty() || cfg.password.is_empty() {
         return Err("Server URL, user and app password are needed".into());
     }
-    let root = connect(&cfg).await?;
+    let root = connect(&app, &cfg).await?;
     let _guard = ws.run_lock.lock().await;
     let idx = match load_index(&db) {
         Some(i) if i.remote_root == root => SyncIndex { auth_failed: false, ..i },
