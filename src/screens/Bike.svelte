@@ -4,6 +4,7 @@
   // Saving changed defaults asks whether past rides should be assigned (backfill) when any match.
   // `gear.bikeId` null = a new bike (form only). Mouse/touch first (D-36).
   import { onMount } from "svelte";
+  import Notes from "../lib/Notes.svelte";
   import { dayOf, type Day } from "../lib/analytics";
   import { dateTime } from "../lib/format";
   import { back, reset } from "../lib/stores/router.svelte";
@@ -160,12 +161,11 @@
     if (!back()) reset("gear");
   }
 
-  /** "Road bike. Default for Indoor, Road. Size 54." */
+  /** "Road bike. Default for Indoor, Road." */
   const sub = $derived(!bike ? "" : [
     bike.retiredAt != null ? "Retired" : `${bikeKindLabel(bike.kind)} bike`,
     defaultsText(bike.defaultNow),
     ...bike.defaults.filter((d) => d.from > today).map((d) => `${rideTypeLabel(d.rideType)} from ${dayText(d.from)}`),
-    bike.notes?.trim() ?? "",
   ].filter(Boolean).join(". "));
 
   // ---- tree, tasks, rides ----
@@ -261,6 +261,7 @@
     { label: "Ride days", value: String(bike.usage.daysUsed) },
     { label: "Last ride", value: bike.usage.lastRide ? shortDate(dayOfMs(bike.usage.lastRide)) : "None" },
   ]} />
+  <Notes text={bike.notes} />
 
   <div class="cols">
     <section>

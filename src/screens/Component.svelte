@@ -2,6 +2,7 @@
   // One part (D-38): use, its tasks and what was done, where it was (editable), parts inside it,
   // Replace and Move; Take off, Retire and Delete are in the menu. Mouse/touch first (D-36).
   import { onMount } from "svelte";
+  import Notes from "../lib/Notes.svelte";
   import { dayOf, type Day } from "../lib/analytics";
   import { dateTime } from "../lib/format";
   import { back, reset } from "../lib/stores/router.svelte";
@@ -187,11 +188,8 @@
       : []),
     { label: "Delete part…", danger: true, onclick: () => openAction("delete") },
   ]);
-  /** "Chain, on Road bike. Its notes." */
-  const sub = $derived(!c ? "" : [
-    `${componentKindLabel(c.kind)}, ${c.retiredAt != null ? `retired ${dateTime(c.retiredAt)}` : c.parent ? `on ${where}` : "spare"}`,
-    c.notes?.trim() ?? "",
-  ].filter(Boolean).join(". "));
+  /** "Chain, on Road bike" */
+  const sub = $derived(!c ? "" : `${componentKindLabel(c.kind)}, ${c.retiredAt != null ? `retired ${dateTime(c.retiredAt)}` : c.parent ? `on ${where}` : "spare"}`);
 
   /** What was done on its tasks, latest first. */
   const done = $derived(tasks.flatMap((t) => t.log.map((l) => ({ ...l, name: t.name }))).sort((a, b) => b.at - a.at).slice(0, 8));
@@ -259,6 +257,7 @@
     { label: "Rides", value: String(c.usage.rides) },
     ...(c.sinceInstall ? [{ label: "Since installed", value: distText(c.sinceInstall.km, units), sub: hoursText(c.sinceInstall.hours) }] : []),
   ]} />
+  <Notes text={c.notes} />
 
   <div class="cols">
     <div>
