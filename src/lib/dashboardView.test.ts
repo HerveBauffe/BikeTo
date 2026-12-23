@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   SEILER, curveTicks, curveTickLabel, dateTicks, domain, downsample,
   durationLabel, goalView, hasValues, hoursLabel, kmFrom, kmIn, linePath, linear, logScale,
-  longDate, nearestIndex, nearestOf, niceStep, niceTicks, pctLabel, pickBests, shares, shortDate, signed, vsRange, withProjection,
+  longDate, nearestIndex, nearestOf, niceStep, niceTicks, pctLabel, pickBests, rolling, shares, shortDate, signed, smoothingS, vsRange, withProjection,
   clampWindow, datedLabel, panWindow, sliceWindow, spanLabel, TODAY,
 } from "./dashboardView";
 import { shiftDay } from "./analytics";
@@ -72,6 +72,21 @@ describe("series", () => {
     expect(downsample([null, null, 4, 6], 2)).toEqual([null, 5]);
     expect(downsample([1, 2], 10)).toEqual([1, 2]);
     expect(downsample(Array.from({ length: 10_000 }, (_, i) => i), 500)).toHaveLength(500);
+  });
+
+  it("rolling mean, centred and null-aware", () => {
+    expect(rolling([0, 3, 6, 9], 3)).toEqual([1.5, 3, 6, 7.5]);
+    expect(rolling([0, null, 6, 9], 3)).toEqual([0, null, 7.5, 7.5]);
+    expect(rolling([1, 2], 1)).toEqual([1, 2]);
+    expect(rolling([2, 4], 30)).toEqual([3, 3]);
+  });
+
+  it("averages power longer outdoors when the chart is narrow", () => {
+    expect([600, 3000, 5400].map((s) => smoothingS(s, 370, false))).toEqual([5, 15, 30]);
+    expect(smoothingS(7200, 370, true)).toBe(90);
+    expect(smoothingS(7200, 1500, true)).toBe(30);
+    expect(smoothingS(600, 370, true)).toBe(5);
+    expect(smoothingS(7200, 0, true)).toBe(30);
   });
 
   it("hasValues", () => {

@@ -105,6 +105,37 @@ export function downsample(series: (number | null)[], max: number): (number | nu
   return out;
 }
 
+/** Mean over `window` samples centred on each one; missing values are left out, and stay missing. */
+export function rolling(series: (number | null)[], window: number): (number | null)[] {
+  if (window <= 1) return series.slice();
+  const ok = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
+  const before = Math.floor((window - 1) / 2);
+  const after = window - 1 - before;
+  let sum = 0;
+  let n = 0;
+  const add = (v: number | null | undefined, by: 1 | -1) => {
+    if (ok(v)) {
+      sum += by * v;
+      n += by;
+    }
+  };
+  for (let i = 0; i < after; i++) add(series[i], 1);
+  return series.map((v, i) => {
+    add(series[i + after], 1);
+    add(series[i - before - 1], -1);
+    return ok(v) && n ? sum / n : null;
+  });
+}
+
+/**
+ * Seconds a ride's power line is averaged over: enough to read it, without hiding its intervals.
+ * Outdoors, where power never settles, at least about 5 px of a chart `widthPx` wide.
+ */
+export function smoothingS(rideS: number, widthPx: number, outdoor: boolean): number {
+  const base = rideS < 1200 ? 5 : rideS < 3600 ? 15 : 30;
+  return outdoor && widthPx > 0 ? Math.max(base, Math.round((rideS / widthPx) * 5 / 30) * 30) : base;
+}
+
 export const hasValues = (s: (number | null)[] | null | undefined) => !!s && s.some((v) => v != null && Number.isFinite(v));
 
 // ---- dates ----

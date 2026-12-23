@@ -232,7 +232,7 @@
       {:else if detailError}
         <p class="muted">The chart is not available ({detailError}).</p>
       {:else if detail && hasSeries}
-        <ActivityChart data={detail} ftpW={a.ftpW} {targets} />
+        <ActivityChart data={detail} ftpW={a.ftpW} {targets} outdoor={a.sport !== "indoorCycling"} />
       {:else if detail}
         <p class="muted">No recorded samples for this activity (no FIT file on this device).</p>
       {/if}
