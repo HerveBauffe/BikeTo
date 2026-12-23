@@ -1,0 +1,38 @@
+[package]
+name = "velo-app"
+description = "ERG-first indoor cycling training hub"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+name = "velo_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+velo-ble = { path = "../crates/velo-ble" }
+velo-core = { path = "../crates/velo-core" }
+velo-sync = { path = "../crates/velo-sync" }
+tauri = { version = "2.12.7", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-blec = "0.20"
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+uuid.workspace = true
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+log = "0.4"
+rusqlite = { version = "0.43", features = ["bundled"] }
+ulid = "3"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+# Backup zips (D-45): pure-Rust deflate (zlib-rs), no C code.
+zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+velo-sync = { path = "../crates/velo-sync", features = ["test-util"] }
+tokio = { version = "1", features = ["rt"] }

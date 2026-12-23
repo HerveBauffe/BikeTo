@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Endurance 1 h 30</name>
+  <description>Ninety minutes of steady endurance with six 10-second accelerations of the legs, not the power.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.65"/>
+    <SteadyState Duration="2100" Power="0.68" Cadence="90">
+      <textevent timeoffset="0" message="Settle in. You should be able to talk."/>
+      <textevent timeoffset="1200" message="Drink and eat a little."/>
+    </SteadyState>
+    <IntervalsT Repeat="6" OnDuration="10" OffDuration="170" OnPower="0.68" OffPower="0.68" Cadence="110">
+      <textevent timeoffset="0" message="Six quick spin-ups: 10 seconds of fast legs, same power."/>
+    </IntervalsT>
+    <SteadyState Duration="1020" Power="0.68" Cadence="90"/>
+    <Cooldown Duration="600" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

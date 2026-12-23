@@ -1,0 +1,92 @@
+[
+  {
+    "activityId": 9100000001,
+    "activityName": "Morning Ride",
+    "activityType": {
+      "typeId": 10,
+      "typeKey": "road_biking",
+      "parentTypeId": 2
+    },
+    "startTimeGMT": "2026-10-22 09:27:59",
+    "startTimeLocal": "2026-10-22 10:27:59",
+    "duration": 13745.470703125,
+    "elapsedDuration": 14774.3173828125,
+    "movingDuration": 13056.010986328125,
+    "distance": 109707.34375,
+    "averageHR": 159.0,
+    "avgPower": 194.0,
+    "manualActivity": false,
+    "ownerDisplayName": "rider-0000",
+    "ownerFullName": "Test Rider",
+    "deviceId": 1234567890,
+    "hasPolyline": false
+  },
+  {
+    "activityId": 9100000002,
+    "activityName": "Indoor Cycling",
+    "activityType": {
+      "typeId": 25,
+      "typeKey": "indoor_cycling",
+      "parentTypeId": 2
+    },
+    "startTimeGMT": "2026-10-21 13:32:52",
+    "startTimeLocal": "2026-10-21 14:32:52",
+    "duration": 5550.47119140625,
+    "elapsedDuration": 5562.7890625,
+    "movingDuration": 5550.47119140625,
+    "distance": 44661.58984375,
+    "averageHR": 145.0,
+    "avgPower": 181.0,
+    "manualActivity": false,
+    "ownerDisplayName": "rider-0000",
+    "ownerFullName": "Test Rider",
+    "deviceId": 1234567890,
+    "hasPolyline": false,
+    "directWorkoutRpe": 70
+  },
+  {
+    "activityId": 9100000003,
+    "activityName": "Gravel Loop",
+    "activityType": {
+      "typeId": 143,
+      "typeKey": "gravel_cycling",
+      "parentTypeId": 2
+    },
+    "startTimeGMT": "2026-10-14 12:10:02",
+    "startTimeLocal": "2026-10-14 13:10:02",
+    "duration": 8911.10546875,
+    "elapsedDuration": 9365.2255859375,
+    "movingDuration": 8898.0,
+    "distance": 68512.890625,
+    "averageHR": 170.0,
+    "avgPower": null,
+    "manualActivity": false,
+    "ownerDisplayName": "rider-0000",
+    "ownerFullName": "Test Rider",
+    "deviceId": 1234567890,
+    "hasPolyline": false
+  },
+  {
+    "activityId": 9100000004,
+    "activityName": "Treadmill",
+    "activityType": {
+      "typeId": 18,
+      "typeKey": "treadmill_running",
+      "parentTypeId": 1
+    },
+    "startTimeGMT": "2026-10-15 06:30:00",
+    "startTimeLocal": "2026-10-15 08:30:00",
+    "duration": 1800.0,
+    "elapsedDuration": 1800.0,
+    "movingDuration": 1800.0,
+    "distance": 5000.0,
+    "averageHR": null,
+    "avgPower": null,
+    "manualActivity": true,
+    "directWorkoutRpe": 40,
+    "ownerDisplayName": "rider-0000",
+    "ownerFullName": "Test Rider",
+    "deviceId": null,
+    "hasPolyline": false
+  }
+]

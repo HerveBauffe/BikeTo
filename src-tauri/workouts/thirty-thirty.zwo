@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>30/30 VO2</name>
+  <description>Two sets of ten 30-second efforts at 120% FTP with 30 seconds easy. Keep the cadence high.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75"/>
+    <SteadyState Duration="180" Power="0.60"/>
+    <IntervalsT Repeat="10" OnDuration="30" OffDuration="30" OnPower="1.20" OffPower="0.50" Cadence="100">
+      <textevent timeoffset="0" message="Set 1: ten 30/30s. Fast legs!"/>
+    </IntervalsT>
+    <SteadyState Duration="300" Power="0.55">
+      <textevent timeoffset="0" message="5 minutes easy before set 2."/>
+    </SteadyState>
+    <IntervalsT Repeat="10" OnDuration="30" OffDuration="30" OnPower="1.20" OffPower="0.50" Cadence="100">
+      <textevent timeoffset="0" message="Set 2: same again."/>
+    </IntervalsT>
+    <Cooldown Duration="300" PowerLow="0.55" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

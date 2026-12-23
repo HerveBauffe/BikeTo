@@ -1,0 +1,31 @@
+[package]
+name = "velo-sync"
+description = "Garmin Connect and WebDAV sync clients for BikeTo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+velo-core = { path = "../velo-core" }
+serde.workspace = true
+serde_json.workspace = true
+uuid = { workspace = true, features = ["v4"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "multipart", "form", "query"] }
+hmac = "0.13"
+sha1 = "0.11"
+base64 = "0.23"
+tokio = { version = "1", features = ["time", "sync"] }
+percent-encoding = "2"
+# TLS: rustls with ring and Mozilla's roots, so Android needs no platform verifier (JNI) and no cmake.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+# Garmin's FIT download is a zip; pure-Rust inflate (zlib-rs), no C code.
+zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[features]
+# `garmin::fake::FakeSource` and `webdav::fake::FakeStore`, in-memory stand-ins for tests of callers.
+test-util = []
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt"] }

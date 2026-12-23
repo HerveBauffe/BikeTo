@@ -1,0 +1,15 @@
+[package]
+name = "velo-core"
+description = "Pure domain logic: workout model, ZWO, ride engine, virtual shifting (no I/O)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde.workspace = true
+roxmltree = "0.21"
+fitparser = "0.12"
+
+[dev-dependencies]
+serde_json.workspace = true

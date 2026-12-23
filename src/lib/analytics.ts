@@ -1,0 +1,224 @@
+// Typed wrappers around the analytics commands (D-33)
+// and a few pure helpers (tested). Types mirror velo-core/src/analytics/*.rs and
+// src-tauri/src/analytics.rs (serde camelCase) by hand: keep them in sync.
+// Dates are local days "YYYY-MM-DD"; `tzOffsetMin` = minutes EAST of UTC.
+import { invoke } from "@tauri-apps/api/core";
+import type { Activity } from "./activities";
+
+/** Local calendar day, "YYYY-MM-DD". */
+export type Day = string;
+
+// ---- per-ride analysis (stored on the activity) ----
+
+export interface Best { durationS: number; watts: number }
+
+/** velo_core::analytics::RideAnalysis. */
+export interface RideAnalysis {
+  version: number;
+  hrTss: number | null;
+  /** Mean-max power at fixed durations (only those ≤ the ride's length); empty without power. */
+  powerBests: Best[];
+  /** Seconds in power zones Z1–Z6 (D-29) at the ride's FTP; null without power or FTP. */
+  zoneS: [number, number, number, number, number, number] | null;
+  /** Seconds in the HR zones Z1–Z5 (D-51); null without HR data. */
+  hrZoneS?: [number, number, number, number, number] | null;
+  /** Seconds in Seiler zones 1–3 (power if possible, else HR: Z1+Z2, Z3, Z4+Z5). */
+  seilerS: [number, number, number] | null;
+  /** `seilerS` came from heart rate. */
+  hrSource: boolean;
+  /** Metres climbed, from the FIT file; null without altitude. */
+  ascentM?: number | null;
+}
+
+// ---- dashboard ----
+
+export type FormBand = "transition" | "fresh" | "neutral" | "optimal" | "overreaching";
+
+export interface Fitness { date: Day; load: number; ctl: number; atl: number; tsb: number }
+
+export interface FormNow {
+  ctl: number;
+  atl: number;
+  /** Form going into today. */
+  tsb: number;
+  /** Form % going into today: `tsb` as a share of CTL (floored at 20). */
+  formPct: number;
+  band: FormBand;
+  /** CTL today − CTL 7 days ago. */
+  rampPerWeek: number;
+}
+
+export interface WeekSummary { start: Day; load: number; movingS: number; distanceM: number; activities: number }
+
+export interface RestDays { last7: number; last28: number; daysSinceLast: number | null }
+
+export type PolarModel = "polarized" | "pyramidal" | "threshold" | "other";
+export interface Polarization {
+  /** Seconds in Seiler zones 1–3. */
+  seconds: [number, number, number];
+  /** Shares in % (0–100). */
+  pct: [number, number, number];
+  /** Polarization index (Treff); null when undefined. */
+  index: number | null;
+  model: PolarModel;
+  /** Seconds counted from heart rate (no power). */
+  hrBasedS: number;
+}
+
+export interface CurvePoint { durationS: number; watts: number; activityId: string; startTime: number }
+export interface CpModel { cpW: number; wPrimeJ: number; r2: number }
+
+export type GoalKind = "distance" | "time" | "tss";
+/** Rolling 7 days incl. today. `target`/`done` in km, hours or TSS; `pct` 0–100+. */
+export interface GoalProgress { kind: GoalKind; target: number; done: number; pct: number }
+
+export type Metric = "form" | "ramp" | "monotony" | "strain" | "restDays";
+export type Status = "low" | "good" | "caution" | "high";
+/** velo_core::analytics::Insight (D-57): a load metric judged against its optimal range. */
+export interface Insight {
+  metric: Metric;
+  /** Null when the metric can't be computed. */
+  value: number | null;
+  /** Strain only: the rider's usual week (mean of the last 12); null under 4 weeks of history. */
+  reference: number | null;
+  /** Form only: Form % going into today. */
+  pct: number | null;
+  status: Status | null;
+}
+
+export interface Dashboard {
+  today: Day;
+  fitness: Fitness[];
+  form: FormNow | null;
+  /** Last 12 ISO weeks (Monday start), oldest first. */
+  weeks: WeekSummary[];
+  monotony: number | null;
+  strain: number | null;
+  rest: RestDays;
+  /** Last 28 days. */
+  polarization: Polarization;
+  curve: CurvePoint[];
+  curve90: CurvePoint[];
+  /** From `curve90`. */
+  cp: CpModel | null;
+  goals: GoalProgress[];
+  /** The day of each activity in range without any load, oldest first. */
+  missingDays: Day[];
+  /** One per metric, in `Metric` order. */
+  insights: Insight[];
+  /** Plan: today, then each day up to 6 weeks ahead or the active plan's end,
+   *  CTL/ATL continued with the planned load (draw dashed after today). Empty without an active plan. */
+  projection: Fitness[];
+  /** The active plan's weeks among the 12 displayed: their TSS targets; for the current one, ridden + still to ride. */
+  plannedWeeks: PlannedWeekTss[];
+}
+
+/** Planned TSS of one week (Monday `start`). */
+export interface PlannedWeekTss { start: Day; tss: number }
+
+// ---- stats (velo_core::analytics::stats, D-58) ----
+
+export type SportFilter = "cycling" | "outdoor" | "indoor" | "running" | "walking" | "all";
+export interface Totals { movingS: number; distanceM: number; ascentM: number; count: number }
+/** `start` = Monday. */
+export interface WeekTotal { start: Day; totals: Totals }
+/** `month` 1–12. */
+export interface MonthTotal { year: number; month: number; totals: Totals }
+/** `previous` = the year before, up to the same date when `toDate` (the current year). */
+export interface YearRow { year: number; totals: Totals; previous: Totals | null; toDate: boolean }
+/** Cumulative totals by day of the year (1–366), at each day with an activity. */
+export interface YearCurve { year: number; points: [number, Totals][] }
+export interface Stats {
+  /** The filters with any activity. */
+  filters: SportFilter[];
+  /** From the first activity's week to today's, oldest first, without holes. */
+  weeks: WeekTotal[];
+  months: MonthTotal[];
+  /** Newest first, as `curves`. */
+  years: YearRow[];
+  curves: YearCurve[];
+}
+
+// ---- records ----
+
+/** `settings/goals`. A null target = no goal. */
+export interface Goals { updatedAt: number; weeklyDistanceKm: number | null; weeklyHours: number | null; weeklyTss: number | null }
+export type GoalsInput = Omit<Goals, "updatedAt">;
+
+// ---- command results ----
+
+export interface ImportFailure { file: string; error: string }
+export interface ImportReport {
+  imported: Activity[];
+  /** File names skipped as duplicates. */
+  duplicates: string[];
+  failed: ImportFailure[];
+}
+
+/** `activity_analysis`: the stored analysis and the 1 Hz series decoded from the activity's FIT (empty without a file). */
+export interface ActivityAnalysis {
+  analysis: RideAnalysis | null;
+  power: (number | null)[];
+  hr: (number | null)[];
+  cadence: (number | null)[];
+  /** W′ balance (J) per second with `cp`; null without power or CP model. */
+  wBal: number[] | null;
+  /** The current 90-day CP model. */
+  cp: CpModel | null;
+}
+
+// ---- commands ----
+
+/** Minutes EAST of UTC (Paris winter = 60), as the analytics commands expect. */
+export const tzOffsetMin = (date: Date = new Date()) => -date.getTimezoneOffset();
+
+export const dashboard = (rangeDays: number, tz: number = tzOffsetMin()) =>
+  invoke<Dashboard>("analytics_dashboard", { tzOffsetMin: tz, rangeDays });
+export const analyticsStats = (filter: SportFilter, tz: number = tzOffsetMin()) =>
+  invoke<Stats>("analytics_stats", { filter, tzOffsetMin: tz });
+export const activityAnalysis = (id: string) => invoke<ActivityAnalysis>("activity_analysis", { id, tzOffsetMin: tzOffsetMin() });
+/** Open the file picker (multiple `.fit`; Android: system picker) and import. Cancelling gives an empty report. */
+export const importPick = () => invoke<ImportReport>("activity_import_pick");
+/** Store the weekly goals (0 or null clears one). */
+export const goalsSet = (goals: GoalsInput) => invoke<Goals>("goals_set", { goals });
+
+// ---- helpers ----
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Local day ("YYYY-MM-DD") of an instant, with the given offset (minutes east of UTC). */
+export function dayOf(ms: number = Date.now(), tz: number = tzOffsetMin()): Day {
+  const d = new Date(ms + tz * 60_000);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+/** `day` moved by `n` days. */
+export function shiftDay(day: Day, n: number): Day {
+  const [y, m, d] = day.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d + n));
+  return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
+}
+
+/** Day of the year, from 1. */
+export function yearDay(day: Day): number {
+  const [y, m, d] = day.split("-").map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86_400_000) + 1;
+}
+
+export interface Load { value: number; source: "tss" | "hrTss" }
+
+/** Training load of an activity, as Rust's `Activity::load` (D-33): TSS, else hrTSS, else null. */
+export function activityLoad(a: Pick<Activity, "tss" | "analysis">): Load | null {
+  const ok = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  if (ok(a.tss)) return { value: a.tss, source: "tss" };
+  const hr = a.analysis?.hrTss;
+  return ok(hr) ? { value: hr, source: "hrTss" } : null;
+}
+
+/** One-line summary of an import report ("2 imported, 1 duplicate, 1 failed"). */
+export function importSummary(r: ImportReport): string {
+  const parts = [`${r.imported.length} imported`];
+  if (r.duplicates.length) parts.push(`${r.duplicates.length} duplicate${r.duplicates.length > 1 ? "s" : ""}`);
+  if (r.failed.length) parts.push(`${r.failed.length} failed`);
+  return parts.join(", ");
+}

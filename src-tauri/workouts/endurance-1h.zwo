@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Endurance 1 h</name>
+  <description>One hour of steady endurance riding at 68% FTP.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="300" PowerLow="0.45" PowerHigh="0.68"/>
+    <SteadyState Duration="3000" Power="0.68" Cadence="90">
+      <textevent timeoffset="0" message="Settle in. Conversational pace."/>
+      <textevent timeoffset="1500" message="Halfway. Drink something."/>
+    </SteadyState>
+    <Cooldown Duration="300" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

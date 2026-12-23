@@ -1,0 +1,5 @@
+<!-- The ride notification's icon: a bicycle, in one colour as Android requires. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M9.4,15.5a3.6,3.6 0,1 1,-7.2 0,3.6 3.6,0 0,1 7.2,0zM21.8,15.5a3.6,3.6 0,1 1,-7.2 0,3.6 3.6,0 0,1 7.2,0zM5.8,15.5l3.5,-7h6l2.9,7M9.3,8.5l3,7H5.8M15.3,8.5l-3,7M8,6.2h2.7M15.3,8.5l-0.8,-2.7H17" />
+</vector>

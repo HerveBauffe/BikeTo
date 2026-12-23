@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Threshold 4×8</name>
+  <description>Four 8-minute blocks at FTP, 3 minutes easy between them.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75"/>
+    <IntervalsT Repeat="2" OnDuration="60" OffDuration="60" OnPower="0.95" OffPower="0.55" Cadence="100">
+      <textevent timeoffset="0" message="Two short openers."/>
+    </IntervalsT>
+    <SteadyState Duration="120" Power="0.55"/>
+    <IntervalsT Repeat="4" OnDuration="480" OffDuration="180" OnPower="1.00" OffPower="0.55" Cadence="90">
+      <textevent timeoffset="0" message="8 minutes at FTP. Find your rhythm early."/>
+    </IntervalsT>
+    <Cooldown Duration="480" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Ramp &amp; spin-ups</name>
+  <description>A short ramp warm-up, three 1-minute openers and a free-ride spin. Good before a race or a test.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Ramp Duration="600" PowerLow="0.40" PowerHigh="0.80"/>
+    <IntervalsT Repeat="3" OnDuration="60" OffDuration="60" OnPower="1.00" OffPower="0.50" Cadence="105">
+      <textevent timeoffset="0" message="Opener: one minute at FTP, high cadence."/>
+    </IntervalsT>
+    <SteadyState Duration="240" Power="0.55"/>
+    <FreeRide Duration="300">
+      <textevent timeoffset="0" message="Free ride: shift as you like."/>
+    </FreeRide>
+  </workout>
+</workout_file>

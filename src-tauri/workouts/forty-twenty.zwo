@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>40/20 VO2</name>
+  <description>Three sets of eight 40-second efforts at 118% FTP with 20 seconds easy, 5 minutes between sets.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="720" PowerLow="0.45" PowerHigh="0.75"/>
+    <SteadyState Duration="180" Power="0.60"/>
+    <IntervalsT Repeat="8" OnDuration="40" OffDuration="20" OnPower="1.18" OffPower="0.50" Cadence="100">
+      <textevent timeoffset="0" message="Set 1: eight 40/20s. Hold back a little."/>
+    </IntervalsT>
+    <SteadyState Duration="300" Power="0.55"/>
+    <IntervalsT Repeat="8" OnDuration="40" OffDuration="20" OnPower="1.18" OffPower="0.50" Cadence="100">
+      <textevent timeoffset="0" message="Set 2: find the same rhythm."/>
+    </IntervalsT>
+    <SteadyState Duration="300" Power="0.55"/>
+    <IntervalsT Repeat="8" OnDuration="40" OffDuration="20" OnPower="1.18" OffPower="0.50" Cadence="100">
+      <textevent timeoffset="0" message="Set 3: the last one."/>
+    </IntervalsT>
+    <Cooldown Duration="420" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

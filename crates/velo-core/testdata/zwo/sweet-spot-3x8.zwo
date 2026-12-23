@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Sweet Spot 3×8</name>
+  <description>Three 8-minute sweet-spot blocks at 90% FTP, 3 minutes easy between them.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75">
+      <textevent timeoffset="10" message="Easy spin to start. Build gradually."/>
+    </Warmup>
+    <IntervalsT Repeat="3" OnDuration="480" OffDuration="180" OnPower="0.90" OffPower="0.55" Cadence="90" CadenceResting="85">
+      <textevent timeoffset="0" message="Sweet spot: steady, seated, smooth."/>
+    </IntervalsT>
+    <Cooldown Duration="360" PowerLow="0.60" PowerHigh="0.40">
+      <textevent timeoffset="0" message="Well done. Spin it out."/>
+    </Cooldown>
+  </workout>
+</workout_file>

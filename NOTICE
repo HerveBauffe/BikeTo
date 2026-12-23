@@ -1,0 +1,37 @@
+BikeTo (repository: velo-app)
+Copyright (c) 2026 velo-app contributors
+Licensed under the GNU General Public License, version 3 only (GPL-3.0-only; see LICENSE).
+Versions up to 0.5.8 were released under the MIT License.
+
+The code adapted below keeps its original license and copyright notice; MIT and
+Apache-2.0 code may be distributed as part of a GPL-3.0 work.
+
+This project includes code adapted from:
+
+- zwo-trainer — https://github.com/steffenr/zwo-trainer
+  Copyright (c) 2026 SteffenR — MIT License (licenses/zwo-trainer-MIT.txt)
+  Used in: crates/velo-ble (FTMS and Zwift controller protocol handling)
+  Used in: crates/velo-core (ZWO parsing, workout timeline, TSS and zone estimates,
+           ride engine logic in ride.rs, virtual shifting in vshift.rs,
+           FIT activity export in fit.rs, NP/IF/TSS in activity.rs)
+  Used in: crates/velo-sync/src/garmin (Garmin Connect sign-in and OAuth1 → OAuth2
+           token exchange and API client, adapted from garmin.rs)
+
+- Apex-Velo-Lab — https://github.com/dacronje-quant/Apex-Velo-Lab
+  Copyright (c) 2026 Divan Cronje — MIT License (licenses/Apex-Velo-Lab-MIT.txt)
+  Used in: crates/velo-core/src/ride.rs (ERG soft start and anti-stall guard)
+  Used in: crates/velo-core/src/analytics (CTL/ATL smoothing from velo-analytics.js;
+           mean-max power, power-curve envelope, CP/W' work-time fit, W'bal and
+           Seiler/polarization from velo-power.js)
+  Used in: crates/velo-core/src/plan (key-day scoring and week-fitting ideas
+           from velo-block-planner.js; our own numbers)
+
+- tauri-plugin-blec 0.20.0 — https://github.com/MnlPhlp/tauri-plugin-blec
+  MIT OR Apache-2.0 — vendored with a patch in vendor/tauri-plugin-blec (see vendor/README.md;
+  licenses in LICENSE_MIT and LICENSE_APACHE there)
+
+- Onest font — https://github.com/simpals/onest
+  Copyright 2021 The Onest Project Authors — SIL Open Font License 1.1 (src/assets/fonts/OFL.txt)
+  Used in: src/assets/fonts
+
+The interface's look is inspired by Kalimory (https://github.com/WildeBeast2521/kalimory); no code of it is included.

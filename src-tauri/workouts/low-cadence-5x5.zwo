@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Low cadence 5×5</name>
+  <description>Five 5-minute tempo blocks at 60 rpm for strength on the bike. Skip it if your knees hurt.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75"/>
+    <IntervalsT Repeat="5" OnDuration="300" OffDuration="180" OnPower="0.82" OffPower="0.55" Cadence="60">
+      <textevent timeoffset="0" message="60 rpm, seated. Push from the hips, upper body still."/>
+    </IntervalsT>
+    <SteadyState Duration="300" Power="0.60" Cadence="100">
+      <textevent timeoffset="0" message="Spin fast to loosen up."/>
+    </SteadyState>
+    <Cooldown Duration="300" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

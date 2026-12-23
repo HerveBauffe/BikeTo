@@ -1,0 +1,22 @@
+[
+  {
+    "calendarDate": "2026-10-23",
+    "timestamp": "2026-10-23T15:06:39.0",
+    "score": 25,
+    "level": "LOW",
+    "feedbackShort": "HIGH_RECOVERY_NEEDS",
+    "inputContext": "UPDATE_REALTIME_VARIABLES",
+    "deviceId": 1234567890,
+    "userProfilePK": 1000
+  },
+  {
+    "calendarDate": "2026-10-23",
+    "timestamp": "2026-10-23T08:26:50.0",
+    "score": 16,
+    "level": "POOR",
+    "feedbackShort": "LET_YOUR_BODY_RECOVER",
+    "inputContext": "AFTER_WAKEUP_RESET",
+    "deviceId": 1234567890,
+    "userProfilePK": 1000
+  }
+]

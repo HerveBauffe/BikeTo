@@ -1,0 +1,144 @@
+/* Onest (SIL OFL, src/assets/fonts/OFL.txt), bundled: the app works offline. */
+@font-face {
+  font-family: "Onest"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("./assets/fonts/onest-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family: "Onest"; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url("./assets/fonts/onest-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
+/* Tonal palette, dark first (spec: Native Android look). Toggle with data-theme on <html>.
+   theme.test.ts checks its contrast. */
+:root {
+  --bg: #13131b;
+  /* Surfaces, from the closest to the page to the most raised. */
+  --low: #1b1b26;
+  --mid: #20202c;
+  --high: #2a2a38;
+  --highest: #363646;
+  --text: #e7e6f0;
+  --muted: #bebccd;
+  --outline: #8f8da0;
+  --line: #414152;
+  /* Indigo: done, or the main action. */
+  --primary: #818cf8;
+  --on-primary: #11123a;
+  --primary-container: #2c2e5c;
+  --on-primary-container: #dee0ff;
+  --secondary-container: #38395a;
+  --on-secondary-container: #dfe0fa;
+  /* Chalk: today, the current position. */
+  --now: #f1efe4;
+  --warn: #e6c27a;
+  --bad: #f0a1a1;
+  /* Old names, for the screens not redone yet. */
+  /* Room taken by the navigation (NavRail): a rail, or a bottom bar on narrow windows. */
+  --nav-w: calc(96px + var(--safe-l));
+  --nav-h: 0px;
+  /* Zone colours (chart.ts ZONES) are tuned for dark; light mode deepens them a little. */
+  --zone-filter: none;
+  /* Analytics charts (Dashboard, activity detail): from the zone palette (D-31). */
+  --series-2: #e8875a; /* second line (ATL, last 90 days): Z4 orange */
+  --pos: #5bb8a0;      /* positive form bars: Z2 teal */
+  --neg: #e0504a;      /* negative form bars: Z5 red */
+  /* Year lines (Stats, D-58), newest = --primary; the order is colour-blind safe. */
+  --year-2: color-mix(in srgb, var(--primary) 45%, var(--low));
+  --year-3: #00a888;
+  --year-4: #d28e05;
+  --year-5: #e24d8b;
+  --year-6: #0aac23;
+  /* The phone's own bars and cut-out, over the page. */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f3f2f9;
+  --low: #fbfafe;
+  --mid: #ecebf5;
+  --high: #e5e4f0;
+  --highest: #dbdae8;
+  --text: #1e1d2b;
+  --muted: #4d4b5e;
+  --outline: #747386;
+  --line: #c7c5d6;
+  --primary: #4f46e5;
+  --on-primary: #ffffff;
+  --primary-container: #dedffb;
+  --on-primary-container: #1d1b5e;
+  --secondary-container: #d9daf3;
+  --on-secondary-container: #25244a;
+  --now: #1e1d2b;
+  --warn: #8a5e17;
+  --bad: #b23a48;
+  --zone-filter: brightness(0.88) saturate(1.2);
+  --series-2: #d06a3a;
+  --pos: #3f9c84;
+  --neg: #c9433d;
+  --year-2: color-mix(in srgb, var(--primary) 45%, var(--low));
+  --year-3: #00b894;
+  --year-4: #f2a600;
+  --year-5: #ee7fac;
+  --year-6: #008a17;
+  color-scheme: light;
+}
+/* No tap flash from the browser: buttons show a press themselves (below). */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; }
+@media (max-width: 839px) { :root { --nav-w: 0px; --nav-h: calc(68px + var(--safe-b)); } }
+/* Keep focused and scrolled-to elements clear of the edges and of the bottom bar. */
+html { scroll-padding: calc(var(--safe-t) + 0.5rem) 0 calc(var(--nav-h) + 1rem); }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.4 "Onest", system-ui, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+button {
+  font: inherit;
+  color: var(--text);
+  font-weight: 500;
+  background: var(--high);
+  border: 1px solid transparent;
+  border-radius: 24px; /* a pill up to 48 px tall, a rounded card above */
+  padding: 0.7rem 1.25rem;
+  cursor: pointer;
+}
+/* Hover is a light tint of the text colour, whatever the button's own fill. */
+@media (hover: hover) {
+  button:hover:not(:disabled) { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 8%, transparent); }
+}
+button:active:not(:disabled) { box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 12%, transparent); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+
+/* Shared bits */
+.card { background: var(--low); border-radius: 24px; padding: 1.25rem 1.5rem; }
+/* A phone on its side: the cards keep their room for the content. */
+@media (orientation: landscape) and (max-height: 499px) { .card { padding: 0.8rem 1.25rem; } }
+.muted { color: var(--muted); }
+.error { color: var(--bad); background: var(--low); padding: 0.75rem 1rem; border-radius: 24px; }
+.dot { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--bad); }
+.dot.on { background: var(--primary); }
+h1 { font-size: 2.1rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-weight: 600; }
+input, select {
+  font: inherit;
+  color: var(--text);
+  background: var(--high);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 0.6rem 0.9rem;
+}
+
+/* Focus ring for keyboard navigation only (not on pointer use). */
+:focus { outline: none; }
+:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 3px;
+}

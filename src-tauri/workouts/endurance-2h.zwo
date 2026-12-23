@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Long endurance 2 h</name>
+  <description>Two hours in the endurance zone, slightly harder in the middle. Eat and drink from the first half hour.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.65"/>
+    <SteadyState Duration="2400" Power="0.65" Cadence="90">
+      <textevent timeoffset="0" message="Easy start. It is a long one."/>
+      <textevent timeoffset="1500" message="Eat something now, before you are hungry."/>
+    </SteadyState>
+    <SteadyState Duration="2400" Power="0.72" Cadence="88">
+      <textevent timeoffset="0" message="A little harder for 40 minutes."/>
+      <textevent timeoffset="1200" message="Drink. Change your hand position."/>
+    </SteadyState>
+    <SteadyState Duration="1200" Power="0.65" Cadence="90">
+      <textevent timeoffset="0" message="Back to an easy pace."/>
+    </SteadyState>
+    <Cooldown Duration="600" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

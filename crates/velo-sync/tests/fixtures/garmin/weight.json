@@ -1,0 +1,30 @@
+{
+  "startDate": null,
+  "endDate": null,
+  "dateWeightList": [
+    {
+      "calendarDate": "2026-10-23",
+      "date": 1792747385000,
+      "timestampGMT": 1792743785000,
+      "weight": 70040.0,
+      "sourceType": "INDEX_SCALE",
+      "weightDelta": null
+    },
+    {
+      "calendarDate": "2026-10-22",
+      "date": 1792661726000,
+      "timestampGMT": 1792658126000,
+      "weight": 70290.0,
+      "sourceType": "INDEX_SCALE",
+      "weightDelta": null
+    },
+    {
+      "calendarDate": "2026-10-21",
+      "date": 1792578873000,
+      "timestampGMT": 1792575273000,
+      "weight": 70540.0,
+      "sourceType": "INDEX_SCALE",
+      "weightDelta": null
+    }
+  ]
+}

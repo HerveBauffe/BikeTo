@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+src-tauri/gen/schemas/
+*.apk
+*.aab
+.DS_Store
+vendor/*/android/build/
+vendor/*/android/.tauri/
+/releases/
+.claude/worktrees/

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Anaerobic 8×30 s</name>
+  <description>Eight 30-second efforts at 150% FTP with 4 minutes 30 easy to recover fully.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="900" PowerLow="0.45" PowerHigh="0.75"/>
+    <IntervalsT Repeat="8" OnDuration="30" OffDuration="270" OnPower="1.50" OffPower="0.50" Cadence="105">
+      <textevent timeoffset="0" message="30 seconds, very hard. Then a long rest."/>
+    </IntervalsT>
+    <Cooldown Duration="480" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

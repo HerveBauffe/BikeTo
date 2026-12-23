@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Sweet Spot 2×20</name>
+  <description>Two 20-minute blocks at 90% FTP, 5 minutes easy between them. The step up from 3×8.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75"/>
+    <SteadyState Duration="120" Power="0.60"/>
+    <SteadyState Duration="1200" Power="0.90" Cadence="90">
+      <textevent timeoffset="0" message="Sweet spot: hard but steady."/>
+      <textevent timeoffset="600" message="Halfway. Keep breathing deeply."/>
+    </SteadyState>
+    <SteadyState Duration="300" Power="0.55"/>
+    <SteadyState Duration="1200" Power="0.90" Cadence="90">
+      <textevent timeoffset="0" message="Second and last block."/>
+      <textevent timeoffset="900" message="Five minutes to go. Stay smooth."/>
+    </SteadyState>
+    <Cooldown Duration="480" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

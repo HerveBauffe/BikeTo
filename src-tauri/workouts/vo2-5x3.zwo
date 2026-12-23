@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>VO2 5×3</name>
+  <description>Five 3-minute efforts at 115% FTP with 3 minutes easy. Breathing hard by the end of each is the point.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="720" PowerLow="0.45" PowerHigh="0.75"/>
+    <IntervalsT Repeat="2" OnDuration="30" OffDuration="60" OnPower="1.10" OffPower="0.55" Cadence="100">
+      <textevent timeoffset="0" message="Two quick openers."/>
+    </IntervalsT>
+    <SteadyState Duration="180" Power="0.55"/>
+    <IntervalsT Repeat="5" OnDuration="180" OffDuration="180" OnPower="1.15" OffPower="0.50" Cadence="95">
+      <textevent timeoffset="0" message="3 minutes hard. Fast legs, deep breaths."/>
+    </IntervalsT>
+    <Cooldown Duration="420" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<workout_file>
+  <author>BikeTo</author>
+  <name>Race mix</name>
+  <description>Tempo, threshold and short hard efforts in one ride, like a hilly race.</description>
+  <sportType>bike</sportType>
+  <workout>
+    <Warmup Duration="600" PowerLow="0.45" PowerHigh="0.75"/>
+    <SteadyState Duration="900" Power="0.82" Cadence="90">
+      <textevent timeoffset="0" message="In the bunch: steady tempo."/>
+    </SteadyState>
+    <SteadyState Duration="240" Power="0.55"/>
+    <IntervalsT Repeat="2" OnDuration="360" OffDuration="180" OnPower="1.00" OffPower="0.55" Cadence="85">
+      <textevent timeoffset="0" message="A climb: 6 minutes at FTP."/>
+    </IntervalsT>
+    <IntervalsT Repeat="6" OnDuration="40" OffDuration="80" OnPower="1.30" OffPower="0.55" Cadence="100">
+      <textevent timeoffset="0" message="Attacks: six times 40 seconds."/>
+    </IntervalsT>
+    <SteadyState Duration="300" Power="0.75" Cadence="90">
+      <textevent timeoffset="0" message="Hold the gap to the line."/>
+    </SteadyState>
+    <Cooldown Duration="480" PowerLow="0.60" PowerHigh="0.40"/>
+  </workout>
+</workout_file>
