@@ -387,7 +387,7 @@ mod tests {
         assert_eq!(best(&db.curve, 5), (1000.0, "outside".into()));
         assert_eq!(best(&db.curve90, 5), (900.0, "edge".into()));
         let m = db.cp.unwrap();
-        assert!(close(m.cp_w, 250.0, 1e-6) && close(m.w_prime_j, 20_000.0, 1e-3));
+        assert!(close(m.cp_w, 250.0, 1e-6));
         // Polarization: last 28 days only.
         assert_eq!(db.polarization.seconds, [800, 50, 150]);
         // Goals: no ride in the last 7 days.

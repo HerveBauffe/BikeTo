@@ -133,7 +133,6 @@
       <div class="cphead">
         {#if dash.cp}
           <p class="hero"><b>{Math.round(dash.cp.cpW)} W</b><span>critical power</span></p>
-          <p class="wprime"><span>W′, the work above it</span><b>{(dash.cp.wPrimeJ / 1000).toFixed(1)} kJ</b></p>
           <p class="muted from">From your best efforts of 3 to 20 min in the last 90 days</p>
         {:else}<p class="muted">Critical power needs efforts of 3 to 20 min in the last 90 days.</p>{/if}
       </div>
@@ -299,7 +298,5 @@
   .curve { display: flex; flex-direction: column; gap: 12px; }
   .cphead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 48px; }
   .cphead p { margin: 0; }
-  .wprime { display: flex; flex-direction: column; color: var(--muted); }
-  .wprime b { font-size: 1.8rem; line-height: 1.2; color: var(--text); }
   .from { margin-left: auto; max-width: 18rem; font-size: 0.92rem; }
 </style>

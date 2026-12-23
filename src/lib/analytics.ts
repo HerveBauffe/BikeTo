@@ -66,7 +66,7 @@ export interface Polarization {
 }
 
 export interface CurvePoint { durationS: number; watts: number; activityId: string; startTime: number }
-export interface CpModel { cpW: number; wPrimeJ: number; r2: number }
+export interface CpModel { cpW: number; r2: number }
 
 export type GoalKind = "distance" | "time" | "tss";
 /** Rolling 7 days incl. today. `target`/`done` in km, hours or TSS; `pct` 0–100+. */

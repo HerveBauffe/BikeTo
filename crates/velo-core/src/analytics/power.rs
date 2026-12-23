@@ -34,7 +34,6 @@ pub struct CurvePoint {
 #[serde(rename_all = "camelCase")]
 pub struct CpModel {
     pub cp_w: f64,
-    pub w_prime_j: f64,
     /// Coefficient of determination of the work-time fit.
     pub r2: f64,
 }
@@ -113,7 +112,6 @@ pub fn critical_power(curve: &[CurvePoint]) -> Option<CpModel> {
     };
     (cp > 0.0 && w > 0.0).then_some(CpModel {
         cp_w: cp,
-        w_prime_j: w,
         r2,
     })
 }
@@ -175,7 +173,6 @@ mod tests {
             .collect();
         let m = critical_power(&curve).unwrap();
         assert!((m.cp_w - 250.0).abs() < 1e-9);
-        assert!((m.w_prime_j - 20_000.0).abs() < 1e-6);
         assert!((m.r2 - 1.0).abs() < 1e-12);
     }
 
@@ -186,7 +183,6 @@ mod tests {
         // sxx = 32400+3600+57600 = 93600 → CP = 242.307…, W′ = 116000 − 242.307×360 = 28769.2…
         let m = critical_power(&[point(180, 400.0), point(300, 340.0), point(600, 290.0)]).unwrap();
         assert!((m.cp_w - 22_680_000.0 / 93_600.0).abs() < 1e-9);
-        assert!((m.w_prime_j - (116_000.0 - m.cp_w * 360.0)).abs() < 1e-6);
         assert!(m.r2 > 0.99 && m.r2 <= 1.0);
     }
 
