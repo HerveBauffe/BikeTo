@@ -8,7 +8,7 @@
   import { ZONES } from "../lib/chart";
   import { clock, dateTime, minutes, num } from "../lib/format";
   import { HR_ZONE_NAMES } from "../lib/hrZones";
-  import { durationLabel, hasValues, pickBests, SEILER } from "../lib/dashboardView";
+  import { durationLabel, hasValues, pickBests } from "../lib/dashboardView";
   import ActivityChart from "../lib/ActivityChart.svelte";
   import SegmentBar from "../lib/SegmentBar.svelte";
   import Dialog from "../lib/Dialog.svelte";
@@ -255,13 +255,6 @@
           <h2>Time in heart rate zones</h2>
           <SegmentBar label="Time in heart rate zones"
             parts={HR_ZONE_NAMES.map((label, i) => ({ label: `Z${i + 1} ${label}`, seconds: an.hrZoneS?.[i] ?? 0, color: ZONES[i].color, detail: clock(an.hrZoneS?.[i] ?? 0) }))} />
-        </section>
-      {/if}
-      {#if an?.seilerS}
-        <section class="card">
-          <h2>Intensity split{an.hrSource ? ", from heart rate" : ""}</h2>
-          <SegmentBar label="Intensity split"
-            parts={SEILER.map((z, i) => ({ label: z.name, seconds: an.seilerS?.[i] ?? 0, color: z.color, detail: clock(an.seilerS?.[i] ?? 0) }))} />
         </section>
       {/if}
       {#if bests.length}
