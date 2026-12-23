@@ -5,12 +5,12 @@
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { activityAnalysis, activityLoad, type ActivityAnalysis } from "../lib/analytics";
-  import { ZONES } from "../lib/chart";
-  import { clock, dateTime, minutes, num } from "../lib/format";
+  import { ZONES, wattRange } from "../lib/chart";
+  import { dateTime, minutes, num } from "../lib/format";
   import { HR_ZONE_NAMES } from "../lib/hrZones";
   import { durationLabel, hasValues, pickBests } from "../lib/dashboardView";
   import ActivityChart from "../lib/ActivityChart.svelte";
-  import SegmentBar from "../lib/SegmentBar.svelte";
+  import ZoneBars from "../lib/ZoneBars.svelte";
   import Dialog from "../lib/Dialog.svelte";
   import Icon from "../lib/Icon.svelte";
   import MenuButton from "../lib/MenuButton.svelte";
@@ -246,15 +246,15 @@
       {#if an?.zoneS}
         <section class="card">
           <h2>Time in power zones</h2>
-          <SegmentBar label="Time in power zones"
-            parts={ZONES.map((z, i) => ({ label: `${z.name} ${z.label}`, seconds: an.zoneS?.[i] ?? 0, color: z.color, detail: clock(an.zoneS?.[i] ?? 0) }))} />
+          <ZoneBars label="Time in power zones"
+            rows={ZONES.map((z, i) => ({ name: z.name, label: z.label, range: wattRange(i, a.ftpW), seconds: an.zoneS?.[i] ?? 0, color: z.color }))} />
         </section>
       {/if}
       {#if an?.hrZoneS}
         <section class="card">
           <h2>Time in heart rate zones</h2>
-          <SegmentBar label="Time in heart rate zones"
-            parts={HR_ZONE_NAMES.map((label, i) => ({ label: `Z${i + 1} ${label}`, seconds: an.hrZoneS?.[i] ?? 0, color: ZONES[i].color, detail: clock(an.hrZoneS?.[i] ?? 0) }))} />
+          <ZoneBars label="Time in heart rate zones"
+            rows={HR_ZONE_NAMES.map((label, i) => ({ name: `Z${i + 1}`, label, seconds: an.hrZoneS?.[i] ?? 0, color: ZONES[i].color }))} />
         </section>
       {/if}
       {#if bests.length}

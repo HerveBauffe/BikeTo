@@ -46,6 +46,14 @@ export function zoneIndex(power: number): number {
   return i < 0 ? ZONES.length - 1 : i;
 }
 
+/** The watts of zone `i` at that FTP ("138–187 W"), upper bounds inclusive; undefined without an FTP. */
+export function wattRange(i: number, ftpW: number | null | undefined): string | undefined {
+  if (!ftpW) return undefined;
+  const top = (k: number) => Math.floor(ZONES[k].max * ftpW + 1e-9);
+  if (i === 0) return `up to ${top(0)} W`;
+  return i === ZONES.length - 1 ? `over ${top(i - 1)} W` : `${top(i - 1) + 1}–${top(i)} W`;
+}
+
 export function zoneColor(power: number | null): string {
   return power == null ? FREE_RIDE_COLOR : ZONES[zoneIndex(power)].color;
 }

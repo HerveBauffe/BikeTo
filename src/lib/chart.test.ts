@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  FREE_RIDE_COLOR, ZONES, isOpenEnded, powerMax, powerToY, profileShapes, profileView, segmentShapes, timeToX, timeWindow, tracePoints, zoneColor, zoneIndex,
+  FREE_RIDE_COLOR, ZONES, isOpenEnded, powerMax, powerToY, profileShapes, profileView, segmentShapes, timeToX, timeWindow, tracePoints, wattRange, zoneColor, zoneIndex,
 } from "./chart";
 import type { ChartSegment } from "./ride";
 
@@ -108,5 +108,12 @@ describe("static profile", () => {
     expect(profileShapes([seg(0, 1, 1), seg(1, 119, 0.5)], 120, b)[0]).toMatchObject({ stroke: 0, points: expect.stringMatching(/^0\.0,.* 1\.0,50\.0$/) });
     expect(profileShapes(segs, 1200, { width: 0, height: 50 })).toEqual([]);
     expect(profileShapes([], 0, b)).toEqual([]);
+  });
+});
+
+describe("wattRange", () => {
+  it("gives whole watts that neither overlap nor leave a gap", () => {
+    expect(ZONES.map((_, i) => wattRange(i, 250))).toEqual(["up to 137 W", "138–187 W", "188–225 W", "226–262 W", "263–300 W", "over 300 W"]);
+    expect(wattRange(1, null)).toBeUndefined();
   });
 });
