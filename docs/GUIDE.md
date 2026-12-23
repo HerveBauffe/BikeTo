@@ -133,7 +133,7 @@ Sign in from **Settings › Connections**. BikeTo then:
 - sends the next two weeks of rides and strength sessions to your Garmin calendar;
 - finds which bike you used, from your Garmin gear.
 
-BikeTo never uploads your rides to Garmin. If you want them there, record on your watch at the same time: BikeTo recognises that it is the same ride.
+BikeTo never uploads your rides to Garmin. If you want them there, record on your watch at the same time: BikeTo recognises that it is the same ride. If you rode without a heart rate strap, it takes the heart rate from the watch.
 
 Garmin has no official access for personal apps, so this can break if they change something.
 
