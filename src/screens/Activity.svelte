@@ -1,7 +1,7 @@
 <script lang="ts">
   // One saved activity: its load against the plan and the effort, its figures, the chart over the
   // planned workout (its steps on demand, D-55), then the analysis (D-33) and the bike. Export and
-  // delete are in the heading. On the focused chart, left/right move its cursor.
+  // delete are in the heading's menu. On the focused chart, left/right move its cursor.
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { activityAnalysis, activityLoad, type ActivityAnalysis } from "../lib/analytics";
@@ -195,8 +195,7 @@
 {#if a}
   <PageHead title={a.name} sub={about} back="Back" onback={goBack}>
     {#snippet actions()}
-      <button disabled={busy} onclick={doExport}>Export FIT</button>
-      <MenuButton label="More for this ride" items={[{ label: "Delete ride", onclick: () => (confirming = true), danger: true }]} />
+      <MenuButton label="More for this ride" items={[{ label: "Export FIT", onclick: doExport, disabled: busy }, { label: "Delete ride", onclick: () => (confirming = true), danger: true }]} />
     {/snippet}
   </PageHead>
   {#if message}<p class="msg muted">{message}</p>{/if}

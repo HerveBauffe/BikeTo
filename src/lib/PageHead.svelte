@@ -17,11 +17,12 @@
 <style>
   header { display: flex; align-items: center; gap: 12px; min-height: 56px; margin-bottom: 16px; }
   .back { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; }
-  .text { flex: 1 1 0; min-width: 0; }
-  h1 { margin: 0; font-size: 2.1rem; line-height: 1.15; overflow-wrap: anywhere; }
+  /* Under 8rem of room, the actions go to the next line rather than squeeze the title. */
+  .text { flex: 1 1 8rem; min-width: 0; }
+  h1 { margin: 0; font-size: 1.8rem; line-height: 1.2; overflow-wrap: break-word; text-wrap: balance; }
   p { margin: 2px 0 0; color: var(--muted); font-size: 0.94rem; }
   .actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; }
   .actions :global(> button) { min-height: 48px; padding-inline: 22px; font-weight: 600; }
   .actions :global(> button:not(.primary)) { background: var(--secondary-container); color: var(--on-secondary-container); }
-  @media (max-width: 700px) { h1 { font-size: 1.55rem; } header { flex-wrap: wrap; } }
+  @media (max-width: 700px) { h1 { font-size: 1.3rem; } header { flex-wrap: wrap; } .actions { margin-left: auto; } }
 </style>
