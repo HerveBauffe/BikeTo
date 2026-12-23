@@ -91,7 +91,18 @@ pub struct SyncReport {
     pub merged: u32,
     /// One readable line per problem: "Pull: …", "Push: …", "FIT: …".
     pub errors: Vec<String>,
+    /// The connection was lost: files are left for the next sync.
+    #[serde(default)]
+    pub interrupted: bool,
+    /// Requests that got no answer in this run.
+    #[serde(skip)]
+    dropped: u32,
 }
+
+/// After this many requests without an answer, the connection counts as lost.
+const DROPS: u32 = 3;
+const DROPPED: &str = "no answer, the next sync tries again";
+const LOST: &str = "The connection was lost. The next sync picks up where it stopped.";
 
 impl SyncReport {
     /// Add a later pass (the push pass after Garmin).
@@ -102,6 +113,7 @@ impl SyncReport {
         self.fit_pushed += o.fit_pushed;
         self.merged += o.merged;
         self.errors.extend(o.errors);
+        self.interrupted |= o.interrupted;
     }
 }
 
@@ -372,12 +384,23 @@ pub fn post_pull(db: &Db, now_ms: i64) -> Result<u32> {
 enum Fatal {
     Auth,
     Stop(String),
+    /// No connection to the server.
+    Lost,
 }
 
-/// Note a per-file problem and go on, unless it is an auth error.
+/// Note a per-file problem and go on, unless it is an auth error or the connection is lost.
 fn soft(report: &mut SyncReport, step: &str, what: &str, e: DavError) -> std::result::Result<(), Fatal> {
     match e {
         DavError::Auth => Err(Fatal::Auth),
+        DavError::Network(m) => {
+            log::warn!("sync: {what}: {m}");
+            report.dropped += 1;
+            if report.dropped >= DROPS {
+                return Err(Fatal::Lost);
+            }
+            report.errors.push(format!("{step}: {what}: {DROPPED}"));
+            Ok(())
+        }
         e => {
             report.errors.push(format!("{step}: {what}: {e}"));
             Ok(())
@@ -406,6 +429,10 @@ async fn ensure_format<S: RemoteStore>(s: &S) -> std::result::Result<(), Fatal> 
 fn fatal(e: DavError) -> Fatal {
     match e {
         DavError::Auth => Fatal::Auth,
+        DavError::Network(m) => {
+            log::warn!("sync: {m}");
+            Fatal::Lost
+        }
         e => Fatal::Stop(format!("cannot reach the folder: {e}")),
     }
 }
@@ -421,10 +448,7 @@ struct Listing {
 }
 
 async fn list_remote<S: RemoteStore>(s: &S, report: &mut SyncReport) -> std::result::Result<Listing, Fatal> {
-    let root = s.list("").await.map_err(|e| match e {
-        DavError::Auth => Fatal::Auth,
-        e => Fatal::Stop(format!("cannot list the folder: {e}")),
-    })?;
+    let root = s.list("").await.map_err(fatal)?;
     let dirs: BTreeSet<String> = root.into_iter().filter(|e| e.is_dir).map(|e| e.name).collect();
     let mut out = Listing { records: vec![], fit: vec![], ok: BTreeSet::new(), dirs: dirs.clone() };
     for kind in KINDS.iter().copied().chain(["fit"]) {
@@ -501,6 +525,11 @@ pub async fn run<S: RemoteStore>(
             report.errors.push("Sync: Wrong user or app password".into());
         }
         Err(Fatal::Stop(m)) => report.errors.push(format!("Sync: {m}")),
+        Err(Fatal::Lost) => {
+            report.errors.retain(|e| !e.ends_with(DROPPED));
+            report.errors.push(LOST.into());
+            report.interrupted = true;
+        }
     }
     idx.last_sync_at = Some(now_ms);
     idx.last_result = Some(report.clone());
@@ -535,7 +564,8 @@ async fn steps<S: RemoteStore>(
         let local = local_records(db, &listing.ok).map_err(Fatal::Stop)?;
         let fetch = plan_records(&local_recs(&local), &listing.records, &idx.entries).fetch;
         let mut done = 0;
-        for chunk in fetch.chunks(PARALLEL) {
+        let mut stop = None;
+        'pull: for chunk in fetch.chunks(PARALLEL) {
             let got = join_all(chunk.iter().map(|p| async move { (p, s.get(p).await) })).await;
             for (path, r) in got {
                 let (kind, id) = split_path(path).unwrap_or_default();
@@ -543,7 +573,10 @@ async fn steps<S: RemoteStore>(
                     Ok((b, _)) => b,
                     Err(DavError::NotFound) => continue, // deleted meanwhile
                     Err(e) => {
-                        soft(report, "Pull", path, e)?;
+                        if let Err(f) = soft(report, "Pull", path, e) {
+                            stop = Some(f);
+                            break 'pull;
+                        }
                         continue;
                     }
                 };
@@ -575,6 +608,9 @@ async fn steps<S: RemoteStore>(
         }
         if report.pulled > 0 {
             settings::load_into(&db.conn(), rides);
+        }
+        if let Some(f) = stop {
+            return Err(f);
         }
     }
 
@@ -735,7 +771,8 @@ async fn fit_step<S: RemoteStore>(
         tick(progress, done, plan.push.len());
     }
     let mut done = 0;
-    for chunk in plan.fetch.chunks(PARALLEL) {
+    let mut stop = None;
+    'fetch: for chunk in plan.fetch.chunks(PARALLEL) {
         let outs = join_all(chunk.iter().map(|id| async move { s.get(&fit_rel(id)).await })).await;
         for (id, out) in chunk.iter().zip(outs) {
             match out {
@@ -746,13 +783,19 @@ async fn fit_step<S: RemoteStore>(
                     }
                     Err(e) => report.errors.push(format!("FIT: {id}: {e}")),
                 },
-                Err(e) => soft(report, "FIT", &fit_rel(id), e)?,
+                Err(e) => {
+                    if let Err(f) = soft(report, "FIT", &fit_rel(id), e) {
+                        stop = Some(f);
+                        break 'fetch;
+                    }
+                }
             }
         }
         done += chunk.len();
         tick(progress, done, plan.fetch.len());
     }
-    for id in &plan.delete {
+    let delete = if stop.is_none() { plan.delete.as_slice() } else { &[] };
+    for id in delete {
         match s.delete(&fit_rel(id)).await {
             Ok(()) => {
                 idx.fit.remove(id);
@@ -766,11 +809,13 @@ async fn fit_step<S: RemoteStore>(
             log::info!("analysis backfill after sync: {n} activities updated");
         }
     }
-    Ok(())
+    stop.map_or(Ok(()), Err)
 }
 
 // ---------------------------------------------------------------------------
 // Connecting
+
+const UNREACHABLE: &str = "Can't reach the server. Check its address and your connection.";
 
 /// A readable line for a connection test.
 fn readable(e: &DavError) -> String {
@@ -778,7 +823,7 @@ fn readable(e: &DavError) -> String {
         DavError::Auth => "Wrong user or app password".into(),
         DavError::Network(m) => {
             log::warn!("sync: {m}");
-            "Can't reach the server. Check its address and your connection.".into()
+            UNREACHABLE.into()
         }
         _ => "Not a WebDAV folder".into(),
     }
@@ -818,6 +863,7 @@ async fn connect(app: &AppHandle, cfg: &WebdavConfig) -> Result<String> {
     match ensure_format(&folder).await {
         Ok(()) => Ok(root),
         Err(Fatal::Auth) => Err("Wrong user or app password".into()),
+        Err(Fatal::Lost) => Err(UNREACHABLE.into()),
         Err(Fatal::Stop(m)) if m.contains("newer") => Err("Folder written by a newer BikeTo".into()),
         Err(Fatal::Stop(_)) => Err("Not a WebDAV folder".into()),
     }
@@ -910,10 +956,18 @@ async fn webdav_pass(app: &AppHandle, full: bool, prev: Option<SyncReport>) -> O
     ws.running.store(true, Ordering::SeqCst);
     let _ = app.emit("sync:webdav", WebdavEvent { running: true, report: None });
     let client = Client::new(&idx.remote_root, &cfg.user, &cfg.password);
+    // A long run keeps the screen on: Android cuts the network of an app behind a dark screen.
+    let awake = AtomicBool::new(false);
     let progress = |done: u32, total: u32| {
+        if !awake.swap(true, Ordering::SeqCst) {
+            crate::phone::send(app, crate::phone::Msg::KeepAwake(true));
+        }
         let _ = app.emit("sync:progress", ProgressEvent { done, total });
     };
     let mut report = run(&client, &db, &rides, &mut idx, now, full, &progress).await;
+    if awake.load(Ordering::SeqCst) {
+        crate::phone::send(app, crate::phone::Msg::KeepAwake(false));
+    }
     if let Some(mut p) = prev {
         p.absorb(report);
         report = p;

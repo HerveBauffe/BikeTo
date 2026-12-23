@@ -12,6 +12,8 @@ pub enum Msg {
     Update(Notice),
     Sound(Sound),
     Stop,
+    /// Keep the screen on, or no longer (not during a ride, which has its own setting).
+    KeepAwake(bool),
 }
 
 #[cfg(target_os = "android")]
@@ -59,6 +61,7 @@ mod android {
                 }
                 Msg::Update(n) => plugin.run_mobile_plugin_async("update", n).await,
                 Msg::Sound(s) => plugin.run_mobile_plugin_async("sound", serde_json::json!({ "sound": s })).await,
+                Msg::KeepAwake(on) => plugin.run_mobile_plugin_async("keepAwake", serde_json::json!({ "on": on })).await,
                 Msg::Stop => plugin.run_mobile_plugin_async("stop", ()).await,
             };
             if let Err(e) = r {

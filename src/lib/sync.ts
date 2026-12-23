@@ -20,6 +20,8 @@ export interface SyncReport {
   merged: number;
   /** "Pull: …", "Push: …", "FIT: …". */
   errors: string[];
+  /** The connection was lost: files are left for the next sync. */
+  interrupted: boolean;
 }
 
 export interface SyncStatus {
@@ -83,10 +85,10 @@ export const onSyncProgress = (f: (p: SyncProgress) => void): Promise<UnlistenFn
 export const FOCUS_SYNC_MS = 60_000;
 export const DEFAULT_FOLDER = "BikeTo";
 
-/** Back to the foreground: configured, sign-in fine, not syncing, no ride, and the last sync > 60 s ago. */
+/** Back to the foreground: configured, sign-in fine, not syncing, no ride, and the last sync > 60 s ago or cut short. */
 export function shouldSyncOnFocus(s: SyncStatus | null, riding: boolean, now: number = Date.now()): boolean {
   if (!s || !s.configured || s.authFailed || s.syncing || riding) return false;
-  return s.lastSyncAt == null || now - s.lastSyncAt > FOCUS_SYNC_MS;
+  return s.lastSyncAt == null || !!s.lastResult?.interrupted || now - s.lastSyncAt > FOCUS_SYNC_MS;
 }
 
 /** "https://cloud.example.com/remote.php/…" → "cloud.example.com"; what was typed when it isn't a URL. */

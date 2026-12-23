@@ -98,6 +98,13 @@ class MainActivity : TauriActivity() {
     showBars()
   }
 
+  /** A long sync keeps the screen on; a ride decides for itself. Called on the main thread. */
+  fun keepAwake(on: Boolean) {
+    if (riding) return
+    if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+  }
+
   /** Debug builds always show over the lock screen (build.gradle.kts). */
   private fun overLock(on: Boolean) {
     if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(on || BuildConfig.DEBUG)

@@ -1,12 +1,13 @@
 // WebDAV sync (D-45): the status, the progress of a long run,
 // and every frontend sync trigger. Each trigger runs `sync_all` (WebDAV, then Garmin per mode):
 // - app start: Garmin if due (> 1 h);
-// - back to the foreground: WebDAV only, when configured and the last sync is > 60 s old;
+// - back to the foreground: WebDAV only, when configured and the last sync is > 60 s old or was cut short;
+// - a sync cut short while the app is on screen: again a few seconds later, twice at most;
 // - after a saved ride or a recovery save: Garmin always.
 // Never during a ride. The 30 s debounce after local changes runs in Rust.
 // Listeners are installed once by App (`startSyncListeners`).
 import * as api from "../sync";
-import type { GarminMode, SyncAllResult, SyncProgress, SyncStatus } from "../sync";
+import type { GarminMode, SyncAllResult, SyncProgress, SyncReport, SyncStatus } from "../sync";
 import { onRecorded } from "../activities";
 import { garmin, garminRuns, notifySynced, refreshGarmin, riding } from "./garmin.svelte";
 import { initSettings, settings } from "./settings.svelte";
@@ -100,8 +101,26 @@ async function reloadData() {
   notifySynced(null);
 }
 
+/** Syncs cut short in a row, since the app came to the foreground. */
+let cut = 0;
+const RETRIES = 2;
+const RETRY_MS = 3_000;
+
+function retryIfCut(r: SyncReport | null | undefined) {
+  if (!r?.interrupted) {
+    cut = 0;
+    return;
+  }
+  if (document.visibilityState !== "visible" || cut >= RETRIES) return;
+  cut++;
+  setTimeout(() => {
+    if (document.visibilityState === "visible" && sync.status?.configured && !sync.syncing) void syncAll("never");
+  }, RETRY_MS);
+}
+
 function onVisible() {
   if (document.visibilityState !== "visible") return;
+  cut = 0;
   if (api.shouldSyncOnFocus(sync.status, riding())) void syncAll("never");
 }
 
@@ -114,6 +133,7 @@ export function startSyncListeners(): () => void {
       if (!e.running) {
         void refreshSync();
         if (api.changedData(e.report)) void reloadData();
+        retryIfCut(e.report);
       }
     }),
     api.onSyncProgress((p) => (sync.progress = p)),

@@ -8,7 +8,7 @@ const NOW = new Date(2026, 10, 23, 12, 0).getTime();
 const MIN = 60_000;
 
 const report = (r: Partial<SyncReport> = {}): SyncReport => ({
-  at: NOW, pulled: 0, pushed: 0, fitPulled: 0, fitPushed: 0, merged: 0, errors: [], ...r,
+  at: NOW, pulled: 0, pushed: 0, fitPulled: 0, fitPushed: 0, merged: 0, errors: [], interrupted: false, ...r,
 });
 
 const status = (s: Partial<SyncStatus> = {}): SyncStatus => ({
@@ -24,6 +24,11 @@ describe("shouldSyncOnFocus", () => {
     expect(shouldSyncOnFocus(status({ lastSyncAt: NOW - 61_000 }), false, NOW)).toBe(true);
     expect(shouldSyncOnFocus(status({ lastSyncAt: NOW - 60_000 }), false, NOW)).toBe(false);
     expect(shouldSyncOnFocus(status({ lastSyncAt: NOW - 10_000 }), false, NOW)).toBe(false);
+  });
+  it("at once when the last sync was cut short", () => {
+    const cut = status({ lastSyncAt: NOW - 1_000, lastResult: report({ interrupted: true }) });
+    expect(shouldSyncOnFocus(cut, false, NOW)).toBe(true);
+    expect(shouldSyncOnFocus(cut, true, NOW)).toBe(false);
   });
   it("never while riding, unconfigured, auth failed or already syncing", () => {
     expect(shouldSyncOnFocus(status(), true, NOW)).toBe(false);

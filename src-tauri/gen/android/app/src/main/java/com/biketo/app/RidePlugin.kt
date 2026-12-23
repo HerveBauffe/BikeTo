@@ -32,6 +32,11 @@ class NoticeArgs {
 }
 
 @InvokeArg
+class AwakeArgs {
+  var on: Boolean = false
+}
+
+@InvokeArg
 class SoundArgs {
   lateinit var sound: String
 }
@@ -88,6 +93,14 @@ class RidePlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun sound(invoke: Invoke) {
     sounds?.play(invoke.parseArgs(SoundArgs::class.java).sound)
+    invoke.resolve()
+  }
+
+  /** A long sync keeps the screen on. */
+  @Command
+  fun keepAwake(invoke: Invoke) {
+    val on = invoke.parseArgs(AwakeArgs::class.java).on
+    activity.runOnUiThread { (activity as MainActivity).keepAwake(on) }
     invoke.resolve()
   }
 

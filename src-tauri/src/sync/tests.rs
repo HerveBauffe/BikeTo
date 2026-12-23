@@ -393,6 +393,47 @@ fn fit_files_push_fetch_and_delete() {
 }
 
 #[test]
+fn a_lost_connection_stops_with_one_line_and_the_next_sync_goes_on() {
+    let s = FakeStore::new();
+    let (mut a, mut b) = (Dev::new(), Dev::new());
+    let ids: Vec<String> = (10..22).map(|n| format!("01{n}")).collect();
+    for (k, id) in ids.iter().enumerate() {
+        store(&a, &act(id, NOW - (k as i64 + 2) * 24 * HOUR, 10));
+    }
+    a.sync(&s, NOW);
+    let gone = || DavError::Network("error sending request for url (https://x/y): dns error".into());
+    let gets = |s: &FakeStore, dir: &str| s.state().calls.iter().filter(|c| c.starts_with(&format!("get {dir}/"))).count();
+
+    // Gone during the FIT files, after the first four: the rest isn't tried.
+    for id in &ids[4..] {
+        s.state().fail_path.insert(format!("fit/{id}.fit"), gone());
+    }
+    let r = b.sync(&s, NOW + 1);
+    assert_eq!(r.errors, [LOST]);
+    assert!(r.interrupted);
+    assert_eq!((r.pulled, r.fit_pulled, gets(&s, "fit")), (12, 4, 8));
+    assert!(ids[..4].iter().all(|id| b.act(id).analysis.is_some()), "what came through is analysed");
+    s.state().fail_path.clear();
+    let r = b.sync(&s, NOW + 2);
+    clean(&r);
+    assert!(!r.interrupted);
+    assert_eq!(r.fit_pulled, 8);
+
+    // Gone from the start.
+    s.state().fail.insert("mkcol", gone());
+    let r = b.sync(&s, NOW + 3);
+    assert_eq!((r.errors.as_slice(), r.interrupted), ([LOST.to_string()].as_slice(), true));
+    s.state().fail.clear();
+
+    // One file that drops doesn't hold the others back.
+    let mut c = Dev::new();
+    s.state().fail_path.insert("fit/0110.fit".into(), gone());
+    let r = c.sync(&s, NOW + 4);
+    assert_eq!((r.fit_pulled, r.errors.len(), r.interrupted), (11, 1, false));
+    assert!(!r.errors[0].contains("https"), "{:?}", r.errors);
+}
+
+#[test]
 fn push_pass_after_garmin_pushes_only() {
     let s = FakeStore::new();
     let (mut a, mut b) = (Dev::new(), Dev::new());

@@ -672,7 +672,17 @@
     { id: "more", icon: "more", sub: "Theme, backup, about" },
   ]);
   const UNITS: { value: Units; label: string }[] = [{ value: "km", label: "Kilometres" }, { value: "mi", label: "Miles" }];
+
+  /** Problems of a sync listed at most. */
+  const MAX_ERRORS = 5;
 </script>
+
+{#snippet errorList(errors: string[])}
+  <ul class="gerrors">
+    {#each errors.slice(0, MAX_ERRORS) as e, i (i)}<li>{e}</li>{/each}
+    {#if errors.length > MAX_ERRORS}<li>and {errors.length - MAX_ERRORS} more</li>{/if}
+  </ul>
+{/snippet}
 
 {#snippet confirmBar()}
   <div class="confirm" role="group" aria-label="Save threshold changes">
@@ -845,9 +855,7 @@
         </span>
       </div>
       {#if gs?.connected && !gs.otherDevice && !garmin.syncing && gs.lastResult?.errors.length}
-        <ul class="gerrors">
-          {#each gs.lastResult.errors as e, i (i)}<li>{e}</li>{/each}
-        </ul>
+        {@render errorList(gs.lastResult.errors)}
       {/if}
       {#if gs?.connected}
         <Toggle label="Send planned sessions to the Garmin calendar" hint="Next 14 days, as structured workouts in watts"
@@ -981,9 +989,7 @@
           </div>
         {/if}
         {#if !sync.syncing && ss.lastResult?.errors.length}
-          <ul class="gerrors">
-            {#each ss.lastResult.errors as e, i (i)}<li>{e}</li>{/each}
-          </ul>
+          {@render errorList(ss.lastResult.errors)}
         {/if}
         {#if sError}<p class="remap-err form-err" role="alert">{sError}</p>{/if}
         <div class="actions">
@@ -1094,7 +1100,8 @@
   .actions { gap: 8px; }
   .danger { color: var(--bad); }
   .expired { color: var(--warn); }
-  .gerrors { margin: 0; padding: 0.4rem 0.25rem 0.6rem 1.4rem; color: var(--bad); font-size: 0.85rem; display: grid; gap: 0.2rem; }
+  .gerrors { margin: 0; padding: 0.4rem 0.25rem 0.6rem 1.4rem; color: var(--bad); font-size: 0.85rem; overflow-wrap: anywhere; }
+  .gerrors li + li { margin-top: 0.2rem; }
   .spin {
     display: inline-block; width: 0.85em; height: 0.85em; margin-right: 0.35rem; vertical-align: -0.1em;
     border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite;
