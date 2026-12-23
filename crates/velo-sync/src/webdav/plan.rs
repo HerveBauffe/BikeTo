@@ -76,8 +76,8 @@ pub struct FitPlan {
 /// - fetch: live activities without a local file whose FIT is on the server;
 /// - delete: tombstoned activities whose FIT is still on the server.
 ///
-/// `remote_fit` paths are `fit/{id}.fit`. FIT files never change once written, so no
-/// ETag comparison is needed.
+/// `remote_fit` paths are `fit/{id}.fit`. FIT files don't change once written, so no
+/// ETag comparison is needed; the caller adds the one exception (the watch's heart rate, D-42).
 pub fn plan_fit(live: &[(String, bool)], dead: &[String], remote_fit: &[RemoteRec]) -> FitPlan {
     let on_server: BTreeSet<&str> = remote_fit
         .iter()

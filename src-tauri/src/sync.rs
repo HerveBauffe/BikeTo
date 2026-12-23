@@ -737,8 +737,24 @@ async fn fit_step<S: RemoteStore>(
         .map(|a| (a.id.clone(), storage::fit_path(db.dir(), &a.id).exists()))
         .collect();
     let dead: Vec<String> = all.iter().filter(|a| a.deleted).map(|a| a.id.clone()).collect();
-    let plan = plan_fit(&live, &dead, remote);
     let fit_rel = |id: &str| format!("fit/{id}.fit");
+    let mut plan = plan_fit(&live, &dead, remote);
+    // A ride's file changes once, when the watch's heart rate is written into it (D-42).
+    for a in all.iter().filter(|a| !a.deleted && a.watch_hr == Some(true)) {
+        let path = storage::fit_path(db.dir(), &a.id);
+        let Some(there) = remote.iter().find(|r| r.path == fit_rel(&a.id)) else { continue };
+        if !path.exists() {
+            continue;
+        }
+        if storage::fit_changed(db.dir(), &a.id) {
+            plan.push.push(a.id.clone());
+        } else if match idx.fit.get(&a.id) {
+            None => true,
+            Some(known) => known.is_some() && there.etag.is_some() && *known != there.etag,
+        } {
+            plan.fetch.push(a.id.clone());
+        }
+    }
 
     if !plan.push.is_empty() && !dirs.contains("fit") {
         match s.mkcol("fit").await {
@@ -762,6 +778,7 @@ async fn fit_step<S: RemoteStore>(
             match out {
                 Ok(etag) => {
                     report.fit_pushed += 1;
+                    storage::clear_fit_changed(db.dir(), id);
                     idx.fit.insert(id.clone(), etag);
                 }
                 Err(e) => soft(report, "FIT", &fit_rel(id), e)?,
@@ -779,7 +796,9 @@ async fn fit_step<S: RemoteStore>(
                 Ok((bytes, etag)) => match storage::write_atomic(&storage::fit_path(db.dir(), id), &bytes) {
                     Ok(()) => {
                         report.fit_pulled += 1;
-                        idx.fit.insert(id.clone(), etag);
+                        // as listed, which is what the next sync compares with
+                        let listed = remote.iter().find(|r| r.path == fit_rel(id)).and_then(|r| r.etag.clone());
+                        idx.fit.insert(id.clone(), listed.or(etag));
                     }
                     Err(e) => report.errors.push(format!("FIT: {id}: {e}")),
                 },

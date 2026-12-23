@@ -393,6 +393,34 @@ fn fit_files_push_fetch_and_delete() {
 }
 
 #[test]
+fn a_fit_file_filled_later_reaches_the_other_device() {
+    let s = FakeStore::new();
+    let (mut a, mut b) = (Dev::new(), Dev::new());
+    store(&a, &act("01A", NOW - 30 * HOUR, 10));
+    a.sync(&s, NOW);
+    b.sync(&s, NOW);
+
+    // A got the watch's heart rate (D-42)
+    let path = storage::fit_path(a.db.dir(), "01A");
+    let mut filled = act("01A", NOW - 30 * HOUR, 20);
+    filled.watch_hr = Some(true);
+    filled.name = "Filled".into();
+    storage::mark_fit_changed(a.db.dir(), "01A").unwrap();
+    storage::write_atomic(&path, &crate::testutil::fit(&filled)).unwrap();
+    put(&a, &filled);
+    let r = a.sync(&s, NOW + 1);
+    assert_eq!((r.fit_pushed, r.fit_pulled), (1, 0));
+    assert!(!storage::fit_changed(a.db.dir(), "01A"));
+
+    assert_eq!(b.sync(&s, NOW + 2).fit_pulled, 1);
+    assert_eq!(std::fs::read(storage::fit_path(b.db.dir(), "01A")).unwrap(), std::fs::read(&path).unwrap());
+    for d in [&mut a, &mut b] {
+        let r = d.sync(&s, NOW + 3);
+        assert_eq!((r.fit_pushed, r.fit_pulled), (0, 0), "then nothing to do");
+    }
+}
+
+#[test]
 fn a_lost_connection_stops_with_one_line_and_the_next_sync_goes_on() {
     let s = FakeStore::new();
     let (mut a, mut b) = (Dev::new(), Dev::new());

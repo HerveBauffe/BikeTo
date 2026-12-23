@@ -52,6 +52,8 @@ export interface Activity {
   sessionId?: string | null;
   /** Garmin Connect activity id (D-42): pulled from Garmin, or matched to the watch recording; missing when none. */
   garminId?: number | null;
+  /** A ride without a strap: whether its watch recording gave the heart rate (absent: not asked yet). */
+  watchHr?: boolean | null;
 }
 
 /** `ride:recorded` payload, and the result of `recovery_save`. */

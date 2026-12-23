@@ -213,6 +213,25 @@ fn laps(msgs: &[&FitDataRecord], times: &[i64]) -> Vec<Lap> {
     out
 }
 
+/// The 1 s grid with the clock time of each sample, which [`Decoded`] leaves out.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Track {
+    pub samples: Vec<Sample>,
+    /// s since the Unix epoch, increasing; a jump is a pause.
+    pub times: Vec<i64>,
+}
+
+/// Only the records of a FIT activity file, with their clock times.
+pub fn track(bytes: &[u8]) -> Result<Track, ImportError> {
+    let msgs = parse(bytes)?;
+    let records: Vec<RawRecord> = msgs.iter().filter(|m| m.kind() == MesgNum::Record).filter_map(raw_record).collect();
+    if records.is_empty() {
+        return Err(ImportError::NoRecords);
+    }
+    let (samples, times) = resample_timed(&records);
+    Ok(Track { samples, times })
+}
+
 /// Decode a FIT activity file.
 pub fn decode(bytes: &[u8]) -> Result<Decoded, ImportError> {
     let msgs = parse(bytes)?;

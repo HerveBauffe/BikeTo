@@ -950,7 +950,70 @@ pub async fn garmin_gear_set(app: AppHandle, uuid: String, bike_id: Option<Strin
     blocking(app, move |db| set_gear(db, &uuid, bike_id.as_deref(), storage::now_ms())).await
 }
 
-/// 1. Pull: list back to the cut-off, plan, link / fill RPE / import.
+/// The watch's heart rate for the linked rides BikeTo recorded without a strap: written into
+/// their FIT file, so the chart, the analysis and the export have it. Each ride is asked for
+/// once; a failed download is tried again at the next sync.
+async fn watch_heart_rate<S: GarminSource>(src: &mut S, db: &Db, report: &mut SyncReport, now_ms: i64, tz: i32) -> std::result::Result<(), Stop> {
+    let rides: Vec<Activity> = storage::list::<Activity>(&db.conn())?
+        .into_iter()
+        .filter(|a| a.source == Source::App && a.avg_hr_bpm.is_none() && a.watch_hr.is_none())
+        .collect();
+    for a in rides {
+        let Some(garmin_id) = a.garmin_id else { continue };
+        // not here yet: the file comes with a WebDAV sync
+        if !storage::fit_path(db.dir(), &a.id).exists() {
+            continue;
+        }
+        let what = format!("{} ({}), heart rate", a.name, day_of(a.start_time, tz));
+        let filled = match src.fit(garmin_id).await {
+            Ok(watch) => fill_heart_rate(db, &a, &watch, now_ms, tz),
+            Err(garmin::Error::NoFit(_) | garmin::Error::Http { status: 404, .. }) => no_heart_rate(db, &a.id, now_ms),
+            Err(e) => {
+                note(report, "Pull", Stop::from(e).prefixed(&what))?;
+                continue;
+            }
+        };
+        if let Err(e) = filled {
+            note(report, "Pull", format!("{what}: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn no_heart_rate(db: &Db, id: &str, now_ms: i64) -> Result<()> {
+    edit_activity(db, id, now_ms, |a| {
+        a.watch_hr = Some(false);
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+fn fill_heart_rate(db: &Db, a: &Activity, watch: &[u8], now_ms: i64, tz: i32) -> Result<()> {
+    use velo_core::analytics::{fit_import, watch_hr};
+    let path = storage::fit_path(db.dir(), &a.id);
+    let ours = std::fs::read(&path).map_err(|e| format!("cannot read the FIT file: {e}"))?;
+    let decoded = fit_import::decode(&ours).map_err(|e| e.to_string())?;
+    let filled = fit_import::track(watch)
+        .ok()
+        .and_then(|w| watch_hr::heart_rate(&decoded.samples, a.start_time.div_euclid(1000), a.duration_s.saturating_sub(a.moving_s), &w))
+        .and_then(|hr| velo_core::fit::fill_heart_rate(&ours, &hr));
+    let Some(filled) = filled else { return no_heart_rate(db, &a.id, now_ms) };
+    let decoded = fit_import::decode(&filled).map_err(|e| e.to_string())?;
+    let (ftp, hr) = crate::thresholds::snapshot(&db.conn()).for_activity(a, tz);
+    storage::mark_fit_changed(db.dir(), &a.id)?;
+    storage::write_atomic(&path, &filled)?;
+    edit_activity(db, &a.id, now_ms, |a| {
+        a.set_heart_rate(&decoded.samples);
+        a.reanalyze(&decoded.samples, ftp, hr);
+        a.set_ascent(decoded.ascent_m);
+        a.watch_hr = Some(true);
+        Ok(())
+    })
+    .map(|_| ())
+}
+
+/// Pull: list back to the cut-off, plan, link / fill RPE / import, then the watch's
+/// heart rate for linked rides.
 async fn pull<S: GarminSource>(
     src: &mut S,
     db: &Db,
@@ -985,7 +1048,7 @@ async fn pull<S: GarminSource>(
     if !fetch_failed && let Some(newest) = remote.iter().map(|r| r.start_ms).max() {
         st.newest_pulled = Some(st.newest_pulled.map_or(newest, |n| n.max(newest)));
     }
-    Ok(())
+    watch_heart_rate(src, db, report, now_ms, tz).await
 }
 
 impl Stop {

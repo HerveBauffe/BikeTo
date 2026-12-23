@@ -279,6 +279,10 @@ pub struct Activity {
     /// until the gear changes on Garmin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub garmin_bike: Option<String>,
+    /// A ride recorded in BikeTo without heart rate, linked to its watch recording (D-42):
+    /// `true` once the watch's heart rate is in its FIT file, `false` when the watch has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch_hr: Option<bool>,
 }
 
 /// Metadata for [`Activity::from_samples`].
@@ -349,6 +353,7 @@ impl Activity {
             session_id: meta.session_id,
             garmin_id: None,
             garmin_bike: None,
+            watch_hr: None,
         })
     }
 
@@ -362,6 +367,13 @@ impl Activity {
         self.tss = s.tss;
         self.ftp_w = ftp_w.filter(|f| *f > 0.0);
         self.analysis = Some(analyze(&AnalysisInput { samples, ftp_w, hr }));
+    }
+
+    /// Take the average and maximum heart rate from `samples`.
+    pub fn set_heart_rate(&mut self, samples: &[Sample]) {
+        let s = summarize(samples, 0.0);
+        self.avg_hr_bpm = s.avg_hr_bpm;
+        self.max_hr_bpm = s.max_hr_bpm;
     }
 
     /// Store the ascent read from the FIT file on the analysis, which

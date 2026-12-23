@@ -6,6 +6,7 @@
 //! - [`polarization`], [`power`] (curve, CP/W′), [`goals`].
 //! - [`insight`]: each load metric judged against its optimal range (D-57).
 //! - [`stats`]: weekly, monthly and yearly totals (D-58).
+//! - [`watch_hr`]: the watch's heart rate for a ride recorded without a strap (D-42).
 //! - [`dashboard`]: everything above assembled for the Dashboard screen.
 //!
 //! Formulas are ported from Apex-Velo-Lab (MIT, credited in NOTICE). Dreeve (AGPL)
@@ -22,6 +23,7 @@ pub mod power;
 pub mod workout_fit;
 pub mod ride;
 pub mod stats;
+pub mod watch_hr;
 
 pub use dashboard::{Dashboard, FormNow, WeekSummary, dashboard};
 pub use day::Day;

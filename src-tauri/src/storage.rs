@@ -602,6 +602,23 @@ pub fn fit_path(dir: &Path, id: &str) -> PathBuf {
     dir.join("activities").join(format!("{id}.fit"))
 }
 
+/// Marks a FIT file that changed after it was written, until WebDAV has the new one.
+fn changed_path(dir: &Path, id: &str) -> PathBuf {
+    dir.join("activities").join(format!("{id}.changed"))
+}
+
+pub fn mark_fit_changed(dir: &Path, id: &str) -> Result<()> {
+    write_atomic(&changed_path(dir, id), b"")
+}
+
+pub fn fit_changed(dir: &Path, id: &str) -> bool {
+    changed_path(dir, id).exists()
+}
+
+pub fn clear_fit_changed(dir: &Path, id: &str) {
+    let _ = std::fs::remove_file(changed_path(dir, id));
+}
+
 /// Write a file atomically (temp file + rename), creating the parent dir.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     if let Some(parent) = path.parent() {

@@ -167,10 +167,16 @@
   onMount(() => {
     if (a) loadDetail(a.id);
     refreshGear(true);
-    // A Garmin sync may match this activity (garminId, RPE).
+    // A Garmin sync may match this activity (garminId, RPE, heart rate).
     const offSynced = onGarminSynced(() => {
       const id = history.current?.id;
-      if (id) getActivity(id).then(replaceActivity).catch(() => {});
+      if (!id) return;
+      const hr = history.current?.avgHrBpm;
+      getActivity(id).then((now) => {
+        replaceActivity(now);
+        // The watch's heart rate came in: the chart and the zones need it too.
+        if (now.avgHrBpm !== hr && history.current?.id === id) void loadDetail(id);
+      }).catch(() => {});
     });
     // Re-analysis after an FTP or HR profile change (D-50): reload this activity and its analysis.
     const offChanged = listen("analytics:changed", () => {

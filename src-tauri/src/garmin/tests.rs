@@ -1054,3 +1054,47 @@ fn a_strength_recording_marks_its_session_done() {
     let states = velo_core::plan::session_states(&[s], &acts, &Default::default(), TZ, today());
     assert_eq!((states[0].status, states[0].activity_id.as_deref()), (SessionStatus::Done, Some(acts[0].id.as_str())), "{:?}", acts[0]);
 }
+
+/// A BikeTo ride without a strap, and the watch's file of it.
+fn strapless(watch: impl FnOnce(&Activity) -> Option<Vec<u8>>) -> World {
+    let mut g = World::new();
+    let bare: Vec<_> = testutil::samples(120).into_iter().map(|s| velo_core::ride::Sample { hr_bpm: None, ..s }).collect();
+    let a = Activity::from_samples(testutil::new_activity("ride", Sport::IndoorCycling, Source::App, NOW - DAY_MS), &bare).unwrap();
+    storage::put(&g.db.conn(), &a).unwrap();
+    storage::write_atomic(&storage::fit_path(g.db.dir(), "ride"), &velo_core::fit::encode_activity(&a, &bare, a.start_time)).unwrap();
+    g.src.activities = vec![remote(700, "indoor_cycling", a.start_time)];
+    g.src.fits.extend(watch(&a).map(|f| (700, f)));
+    g
+}
+
+#[test]
+fn a_ride_without_a_strap_takes_the_watch_heart_rate() {
+    let mut g = strapless(|a| Some(testutil::fit(a)));
+    assert_eq!(stored(&g.db, "ride").avg_hr_bpm, None);
+    let r = g.sync(NOW);
+    assert_eq!((r.errors, r.linked), (vec![], 1));
+    let a = stored(&g.db, "ride");
+    assert_eq!((a.avg_hr_bpm, a.max_hr_bpm, a.watch_hr, a.avg_power_w), (Some(140.0), Some(140), Some(true), Some(200.0)));
+    let view = analytics::activity_analysis_for(&g.db, "ride", NOW).unwrap();
+    assert!(view.hr.iter().all(|h| *h == Some(140)), "the chart has it");
+    assert!(storage::fit_changed(g.db.dir(), "ride"), "WebDAV gets the new file");
+    g.sync(NOW + HOUR);
+    assert_eq!((g.calls("fit"), stored(&g.db, "ride").updated_at), (1, a.updated_at), "asked once");
+}
+
+#[test]
+fn a_watch_without_heart_rate_is_asked_once_and_a_failure_again() {
+    let mut g = strapless(|a| {
+        let bare: Vec<_> = testutil::samples(120).into_iter().map(|s| velo_core::ride::Sample { hr_bpm: None, ..s }).collect();
+        Some(velo_core::fit::encode_activity(a, &bare, a.start_time))
+    });
+    g.src.fit_errors.insert(700, http(500));
+    assert_eq!(g.sync(NOW).errors.len(), 1);
+    assert_eq!(stored(&g.db, "ride").watch_hr, None);
+    g.src.fit_errors.clear();
+    assert!(g.sync(NOW + HOUR).errors.is_empty());
+    let a = stored(&g.db, "ride");
+    assert_eq!((a.avg_hr_bpm, a.watch_hr), (None, Some(false)));
+    g.sync(NOW + 2 * HOUR);
+    assert_eq!(g.calls("fit"), 2);
+}

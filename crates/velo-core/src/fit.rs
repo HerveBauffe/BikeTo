@@ -167,11 +167,7 @@ impl Agg {
             self.p_n += 1;
             self.p_max = self.p_max.max(p);
         }
-        if let Some(h) = s.hr_bpm.filter(|h| *h > 0) {
-            self.hr_sum += h as f64;
-            self.hr_n += 1;
-            self.hr_max = self.hr_max.max(h as f64);
-        }
+        self.add_hr(s.hr_bpm.filter(|h| *h > 0));
         if let Some(c) = cadence(s) {
             self.c_sum += c;
             self.c_n += 1;
@@ -179,6 +175,14 @@ impl Agg {
         }
         if let Some(v) = speed_ms(s) {
             self.v_max = self.v_max.max(v);
+        }
+    }
+
+    fn add_hr(&mut self, hr: Option<u8>) {
+        if let Some(h) = hr {
+            self.hr_sum += h as f64;
+            self.hr_n += 1;
+            self.hr_max = self.hr_max.max(h as f64);
         }
     }
 
@@ -406,6 +410,84 @@ pub fn encode_activity(activity: &Activity, samples: &[Sample], start_time_ms: i
     w.finish()
 }
 
+/// Write the heart rate `hr` (one entry per record) into a file made by
+/// [`encode_activity`]: records, and the average and maximum of the laps and the session.
+/// Everything else keeps its bytes. `None` when the file is not one of ours or has another
+/// number of records.
+pub fn fill_heart_rate(fit: &[u8], hr: &[Option<u8>]) -> Option<Vec<u8>> {
+    let mut out = fit.to_vec();
+    if fit.len() < 16 || fit[0] != 14 || &fit[8..12] != b".FIT" || crc16(fit) != 0 {
+        return None;
+    }
+    let end = 14 + u32::from_le_bytes(fit[4..8].try_into().ok()?) as usize;
+    if end + 2 != fit.len() {
+        return None;
+    }
+    /// Message number, its fields as (number, offset), size.
+    type Layout = (u16, Vec<(u8, usize)>, usize);
+    let mut defs: HashMap<u8, Layout> = HashMap::new();
+    let mut beats = hr.iter();
+    // the laps come after the records, one after the other
+    let mut lapped = 0;
+    let mut at = 14;
+    while at < end {
+        let head = fit[at];
+        at += 1;
+        if head & 0xF0 == 0x40 {
+            let n = *fit.get(at + 4)? as usize;
+            let fields = fit.get(at + 5..at + 5 + 3 * n)?;
+            let mut size = 0;
+            let offsets = fields
+                .chunks(3)
+                .map(|f| {
+                    size += f[1] as usize;
+                    (f[0], size - f[1] as usize)
+                })
+                .collect();
+            defs.insert(head & 0x0F, (u16::from_le_bytes([fit[at + 2], fit[at + 3]]), offsets, size));
+            at += 5 + 3 * n;
+            continue;
+        }
+        let (kind, fields, size) = defs.get(&head).filter(|_| head < 0x10)?;
+        if at + size > end {
+            return None;
+        }
+        let mut set = |field: u8, v: Option<u8>| {
+            if let Some((_, o)) = fields.iter().find(|f| f.0 == field) {
+                out[at + o] = v.unwrap_or(0xFF);
+            }
+        };
+        match kind {
+            20 => {
+                let h = beats.next()?.filter(|h| *h > 0 && *h < 255);
+                set(3, h);
+            }
+            19 | 18 => {
+                let (from, to, avg) = if *kind == 19 {
+                    let o = at + fields.iter().find(|f| f.0 == 8)?.1; // total_timer_time (ms)
+                    let from = lapped;
+                    lapped += u32::from_le_bytes(fit.get(o..o + 4)?.try_into().ok()?) as usize / 1000;
+                    (from, lapped, 15)
+                } else {
+                    (0, hr.len(), 16)
+                };
+                let mut a = Agg::default();
+                hr.get(from..to)?.iter().for_each(|h| a.add_hr(h.filter(|h| *h > 0 && *h < 255)));
+                set(avg, u8o(Agg::avg(a.hr_sum, a.hr_n)));
+                set(avg + 1, u8o(nz(a.hr_max)));
+            }
+            _ => {}
+        }
+        at += size;
+    }
+    if beats.next().is_some() {
+        return None;
+    }
+    let crc = crc16(&out[..end]);
+    out[end..].copy_from_slice(&crc.to_le_bytes());
+    Some(out)
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -470,6 +552,21 @@ pub(crate) mod tests {
             u16::from_le_bytes([bytes[12], bytes[13]])
         );
         assert_eq!(crc16(&bytes), 0);
+    }
+
+    #[test]
+    fn filled_heart_rate_equals_a_recorded_one() {
+        let (a, s) = ride(Sport::IndoorCycling);
+        let bare: Vec<Sample> = s.iter().map(|x| Sample { hr_bpm: None, ..*x }).collect();
+        let without = Activity { avg_hr_bpm: None, max_hr_bpm: None, ..a.clone() };
+        let hr: Vec<Option<u8>> = s.iter().map(|x| x.hr_bpm).collect();
+        let fit = encode_activity(&without, &bare, T0_MS);
+        assert_eq!(fill_heart_rate(&fit, &hr).unwrap(), encode_activity(&a, &s, T0_MS));
+        // not ours, damaged, or another ride's heart rate
+        assert_eq!(fill_heart_rate(b"nothing", &hr), None);
+        assert_eq!(fill_heart_rate(&fit[..fit.len() - 1], &hr), None);
+        assert_eq!(fill_heart_rate(&fit, &hr[1..]), None);
+        assert_eq!(fill_heart_rate(&fit, &[&hr[..], &hr[..1]].concat()), None);
     }
 
     #[test]
