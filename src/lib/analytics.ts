@@ -101,6 +101,8 @@ export interface Dashboard {
   polarization: Polarization;
   curve: CurvePoint[];
   curve90: CurvePoint[];
+  /** The last eight weeks. */
+  curve56: CurvePoint[];
   /** From `curve90`. */
   cp: CpModel | null;
   goals: GoalProgress[];

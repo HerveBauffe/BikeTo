@@ -23,6 +23,8 @@ pub const MIN_RANGE_DAYS: i32 = 42;
 pub const POLARIZATION_DAYS: i32 = 28;
 /// Days of the recent power curve and CP model.
 pub const CURVE_RECENT_DAYS: i32 = 90;
+/// Days of the power radar's recent shape: eight weeks (D-66).
+pub const RADAR_DAYS: i32 = 56;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +74,8 @@ pub struct Dashboard {
     pub curve: Vec<CurvePoint>,
     /// Power curve of the last 90 days (local days, today included).
     pub curve90: Vec<CurvePoint>,
+    /// Power curve of the last 56 days (local days, today included).
+    pub curve56: Vec<CurvePoint>,
     /// CP model from `curve90`.
     pub cp: Option<CpModel>,
     pub goals: Vec<GoalProgress>,
@@ -180,6 +184,7 @@ pub fn dashboard(
         ),
         curve: power_curve(acts, None),
         curve90,
+        curve56: power_curve(acts, Some(today.shift(1 - RADAR_DAYS).start_ms(tz_offset_min))),
         cp,
         goals: goal_progress(goals, last(7)),
         missing_days: last(range)
@@ -388,6 +393,9 @@ mod tests {
         assert_eq!(best(&db.curve90, 5), (900.0, "edge".into()));
         let m = db.cp.unwrap();
         assert!(close(m.cp_w, 250.0, 1e-6));
+        let two = [with("in", today.shift(-55), &[(5, 700.0)], [0; 3]), with("out", today.shift(-56), &[(5, 800.0)], [0; 3])];
+        let db56 = dashboard(&two, &goals, 0, today, 42).curve56;
+        assert_eq!(best(&db56, 5), (700.0, "in".into()), "eight weeks, today included");
         // Polarization: last 28 days only.
         assert_eq!(db.polarization.seconds, [800, 50, 150]);
         // Goals: no ride in the last 7 days.
@@ -456,7 +464,7 @@ mod tests {
         assert!(v["weeks"][11].get("movingS").is_some());
         assert!(v["rest"].get("daysSinceLast").is_some());
         #[rustfmt::skip]
-        let keys = ["monotony", "strain", "polarization", "curve", "curve90", "cp", "goals", "missingDays"];
+        let keys = ["monotony", "strain", "polarization", "curve", "curve90", "curve56", "cp", "goals", "missingDays"];
         for key in keys {
             assert!(v.get(key).is_some(), "{key}");
         }

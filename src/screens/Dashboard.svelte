@@ -22,6 +22,7 @@
   import Segmented from "../lib/Segmented.svelte";
   import FitnessChart from "../lib/FitnessChart.svelte";
   import WeeklyLoadChart from "../lib/WeeklyLoadChart.svelte";
+  import PowerRadar from "../lib/PowerRadar.svelte";
   import PowerCurveChart from "../lib/PowerCurveChart.svelte";
   import InsightRow from "../lib/InsightRow.svelte";
   import Icon from "../lib/Icon.svelte";
@@ -112,7 +113,7 @@
   {#if loading}<span class="muted" role="status">Updating…</span>{/if}
   <div class="view">
     <Segmented label="View" value={view} onchange={(v) => (view = v)}
-      options={[{ value: "load", label: "Load" }, { value: "stats", label: "Totals" }, { value: "curve", label: "Power curve" }]} />
+      options={[{ value: "load", label: "Load" }, { value: "stats", label: "Totals" }, { value: "curve", label: "Power" }]} />
   </div>
 </div>
 {#if error}<p class="error">{error}</p>{/if}
@@ -128,6 +129,10 @@
           <p class="muted from">From your best efforts of 3 to 20 min in the last 90 days</p>
         {:else}<p class="muted">Critical power needs efforts of 3 to 20 min in the last 90 days.</p>{/if}
       </div>
+      <section class="card" aria-label="Power capacity">
+        <h2>Power capacity</h2>
+        <PowerRadar curve={dash.curve} recent={dash.curve56} weightKg={settings.weightKg} />
+      </section>
       <section class="card" aria-label="Best power by duration">
         <h2>Best power by duration</h2>
         <PowerCurveChart curve={dash.curve} curve90={dash.curve90} cp={dash.cp} />
