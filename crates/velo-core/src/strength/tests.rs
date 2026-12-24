@@ -6,31 +6,41 @@ use crate::analytics::day::Day;
 const SESSIONS: [StrengthSession; 4] =
     [StrengthSession::Legs, StrengthSession::ShortLegs, StrengthSession::CoreA, StrengthSession::CoreB];
 
-/// The names used, each checked against Garmin's published exercise list (2026-12-22).
-const GARMIN_NAMES: [&str; 54] = [
+/// The names used, each checked against Garmin's published exercise list (2026-12-24).
+const GARMIN_NAMES: [&str; 71] = [
     "CALF_RAISE/SINGLE_LEG_BENT_KNEE_CALF_RAISE",
     "CALF_RAISE/SINGLE_LEG_STANDING_CALF_RAISE",
+    "CALF_RAISE/SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE",
     "CALF_RAISE/STANDING_CALF_RAISE",
     "CRUNCH/HOLLOW_ROCK",
     "CRUNCH/MCGILL_CURL_UP",
+    "DEADLIFT/BARBELL_DEADLIFT",
+    "DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL",
+    "HIP_RAISE/BARBELL_HIP_THRUST_ON_FLOOR",
     "HIP_RAISE/HIP_RAISE",
+    "HIP_RAISE/KETTLEBELL_SWING",
     "HIP_RAISE/MARCHING_HIP_RAISE",
     "HIP_RAISE/SINGLE_LEG_HIP_RAISE",
     "HIP_RAISE/SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH",
+    "HIP_STABILITY/BAND_SIDE_LYING_LEG_RAISE",
     "HIP_STABILITY/DEAD_BUG",
     "HIP_STABILITY/FIRE_HYDRANT_KICKS",
     "HIP_STABILITY/HIP_CIRCLES",
     "HIP_STABILITY/INNER_THIGH_LIFT",
+    "HIP_STABILITY/LATERAL_WALKS_WITH_BAND_AT_ANKLES",
     "HIP_STABILITY/SIDE_LYING_LEG_RAISE",
     "HYPEREXTENSION/BACK_EXTENSION_WITH_OPPOSITE_ARM_AND_LEG_REACH",
     "HYPEREXTENSION/HOLLOW_HOLD_AND_ROLL",
     "HYPEREXTENSION/KNEELING_SUPERMAN",
+    "HYPEREXTENSION/ONE_ARM_ROW_WITH_BAND",
     "HYPEREXTENSION/SUPERMAN_FROM_FLOOR",
+    "LEG_CURL/BAND_GOOD_MORNING",
     "LEG_CURL/SINGLE_LEG_SLIDING_LEG_CURL",
     "LEG_CURL/SLIDING_LEG_CURL",
     "LEG_RAISE/HANGING_KNEE_RAISE",
     "LEG_RAISE/HANGING_LEG_RAISE",
     "LEG_RAISE/LYING_STRAIGHT_LEG_RAISE",
+    "LUNGE/DUMBBELL_BULGARIAN_SPLIT_SQUAT",
     "LUNGE/LUNGE",
     "LUNGE/SIDE_LUNGE",
     "LUNGE/WALKING_LUNGE",
@@ -45,16 +55,23 @@ const GARMIN_NAMES: [&str; 54] = [
     "PLYO/BODY_WEIGHT_JUMP_SQUAT",
     "PLYO/LATERAL_LEAP_AND_HOP",
     "PLYO/LATERAL_PLYO_SQUATS",
+    "PULL_UP/BAND_ASSISTED_CHIN_UP",
     "PULL_UP/CHIN_UP",
     "PULL_UP/JUMPING_PULL_UPS",
     "PULL_UP/PULL_UP",
     "PUSH_UP/DECLINE_PUSH_UP",
     "PUSH_UP/INCLINE_PUSH_UP",
     "PUSH_UP/PUSH_UP",
+    "ROW/DUMBBELL_ROW",
+    "SHOULDER_STABILITY/FLOOR_I_RAISE",
     "SHOULDER_STABILITY/FLOOR_T_RAISE",
     "SHOULDER_STABILITY/FLOOR_Y_RAISE",
     "SQUAT/AIR_SQUAT",
+    "SQUAT/BARBELL_BACK_SQUAT",
     "SQUAT/BOX_STEP_SQUAT",
+    "SQUAT/DUMBBELL_SPLIT_SQUAT",
+    "SQUAT/DUMBBELL_STEP_UP",
+    "SQUAT/GOBLET_SQUAT",
     "SQUAT/PARTIAL_SINGLE_LEG_SQUAT",
     "SQUAT/PISTOL_SQUAT",
     "SQUAT/SINGLE_LEG_BENCH_SQUAT",
@@ -63,6 +80,19 @@ const GARMIN_NAMES: [&str; 54] = [
     "SQUAT/SUMO_SQUAT",
     "WARM_UP/CAT_CAMEL",
 ];
+
+fn gear() -> Equipment {
+    Equipment::default()
+}
+
+/// Dumbbells and a chair.
+fn weights(kg: &[f64]) -> Equipment {
+    Equipment { dumbbells: kg.to_vec(), ..gear() }
+}
+
+fn top(l: &Ladder) -> u16 {
+    doses(l, &gear()).len() as u16 - 1
+}
 
 fn ladder(first: &str) -> &'static Ladder {
     LADDERS.iter().find(|l| l.steps[0].exercise == first).unwrap()
@@ -88,21 +118,20 @@ fn every_exercise_is_in_one_ladder_and_well_formed() {
 #[test]
 fn levels_climb_through_the_steps() {
     let squat = ladder("SQUAT/AIR_SQUAT");
-    let at = |n| {
-        let (s, v) = at_level(squat, n);
-        (s.exercise, v)
+    let at = |n: usize| {
+        let d: Dose = doses(squat, &gear())[n];
+        (squat.steps[d.step].exercise, d.target)
     };
     assert_eq!(at(0), ("SQUAT/AIR_SQUAT", 8));
     assert_eq!(at(3), ("SQUAT/AIR_SQUAT", 14));
     assert_eq!(at(4), ("SQUAT/PARTIAL_SINGLE_LEG_SQUAT", 8));
-    assert_eq!(top_level(squat), 15);
-    assert_eq!(at(99), ("SQUAT/PISTOL_SQUAT", 14));
+    assert_eq!(top(squat), 15);
+    assert_eq!(at(15), ("SQUAT/PISTOL_SQUAT", 14));
 
-    let jump = ladder("PLYO/BODY_WEIGHT_JUMP_SQUAT");
-    assert_eq!(at_level(jump, 1).1, 6);
-    assert_eq!(at_level(jump, 2).0.exercise, "PLYO/ALTERNATING_JUMP_LUNGE");
-    let plank = ladder("PLANK/KNEELING_PLANK");
-    assert_eq!((at_level(plank, 0).1, at_level(plank, 1).1, at_level(plank, 5).1), (20, 25, 45));
+    let jump = doses(ladder("PLYO/BODY_WEIGHT_JUMP_SQUAT"), &gear());
+    assert_eq!((jump[1].target, jump[2].step), (6, 1));
+    let plank = doses(ladder("PLANK/KNEELING_PLANK"), &gear());
+    assert_eq!((plank[0].target, plank[1].target, plank[5].target), (20, 25, 45));
 }
 
 #[test]
@@ -111,7 +140,7 @@ fn sessions_have_their_slots_and_length() {
         for block in [0, 1] {
             for level in [0, u16::MAX] {
                 let sets = if kind == StrengthSession::ShortLegs { 2 } else { 3 };
-                let ex = build(kind, block, sets, &|_| level);
+                let ex = build(kind, block, sets, &gear(), &|_| level);
                 assert_eq!(ex.len(), if kind.is_legs() { 7 } else { 6 }, "{kind:?}");
                 assert_eq!(ex[0].exercise, "HIP_STABILITY/HIP_CIRCLES");
                 assert!(ex[..2].iter().all(|e| e.sets == 1) && ex[2..].iter().all(|e| e.sets == sets));
@@ -125,7 +154,7 @@ fn sessions_have_their_slots_and_length() {
 
 #[test]
 fn blocks_switch_ladders() {
-    let names = |kind, block| build(kind, block, 3, &|_| 0).into_iter().map(|e| e.exercise).collect::<Vec<_>>();
+    let names = |kind, block| build(kind, block, 3, &gear(), &|_| 0).into_iter().map(|e| e.exercise).collect::<Vec<_>>();
     let legs = |b| names(StrengthSession::Legs, b);
     assert_eq!(legs(0)[3], "SQUAT/AIR_SQUAT");
     assert_eq!(legs(1)[3], "SQUAT/SUMO_SQUAT");
@@ -137,7 +166,7 @@ fn blocks_switch_ladders() {
 #[test]
 fn garmin_names_are_the_checked_ones() {
     let mut used: BTreeSet<String> = LADDERS.iter().flat_map(|l| l.steps).map(|s| s.exercise.to_string()).collect();
-    used.extend(build(StrengthSession::Legs, 0, 3, &|_| 0).into_iter().map(|e| e.exercise));
+    used.extend(build(StrengthSession::Legs, 0, 3, &gear(), &|_| 0).into_iter().map(|e| e.exercise));
     assert_eq!(used.into_iter().collect::<Vec<_>>(), GARMIN_NAMES);
 }
 
@@ -151,7 +180,7 @@ fn done(kind: StrengthSession, date: Day) -> DoneStrength {
     DoneStrength {
         date,
         legs: kind.is_legs(),
-        exercises: build(kind, 0, 3, &|_| 0).into_iter().map(|e| e.exercise).collect(),
+        exercises: build(kind, 0, 3, &gear(), &|_| 0),
         feedback: None,
         rpe: None,
     }
@@ -163,7 +192,7 @@ fn legs(n: i32) -> Vec<DoneStrength> {
 }
 
 fn squat(done: &[DoneStrength], today: &str) -> u16 {
-    levels(done, d(today)).of("squat")
+    levels(done, d(today), &gear()).of("squat")
 }
 
 #[test]
@@ -199,7 +228,7 @@ fn after_too_hard_the_way_back_takes_two_sessions() {
     // Nor does it end the gentle start.
     let mut s = legs(2);
     s[1].feedback = Some(Feedback::TooHard);
-    assert_eq!(levels(&s, d("2026-12-21")).done_legs(), 1);
+    assert_eq!(levels(&s, d("2026-12-21"), &gear()).done_legs(), 1);
 }
 
 #[test]
@@ -214,16 +243,169 @@ fn a_break_takes_one_notch_once() {
 
 #[test]
 fn ladders_are_independent() {
-    let l = levels(&legs(2), d("2026-12-21"));
+    let l = levels(&legs(2), d("2026-12-21"), &gear());
     assert_eq!((l.of("squat"), l.of("plank"), l.done_legs()), (1, 0, 2));
-    let l = levels(&[done(StrengthSession::CoreA, d("2026-12-20"))], d("2026-12-21"));
+    let l = levels(&[done(StrengthSession::CoreA, d("2026-12-20"))], d("2026-12-21"), &gear());
     assert_eq!(l.done_legs(), 0);
+}
+
+/// `n` leg sessions as the plan would give them with this equipment, one every 3 days.
+fn followed(n: i32, gear: &Equipment) -> Vec<DoneStrength> {
+    let mut out: Vec<DoneStrength> = vec![];
+    for k in 0..n {
+        let day = d("2026-01-05").shift(3 * k);
+        let l = levels(&out, day, gear);
+        out.push(DoneStrength { exercises: build(StrengthSession::Legs, 0, 3, gear, &|id| l.of(id)), ..done(StrengthSession::Legs, day) });
+    }
+    out
+}
+
+/// "SQUAT/GOBLET_SQUAT 8 kg x 10" of the exercise at `i`.
+fn dose_at(ex: &[PlannedExercise], i: usize) -> String {
+    let (Work::Reps(n) | Work::Seconds(n)) = ex[i].work;
+    format!("{} {} kg x {n}", ex[i].exercise, ex[i].load_g.unwrap_or(0) / 1000)
 }
 
 #[test]
 fn levels_stop_at_the_top() {
-    let l = levels(&legs(60), d("2026-12-21"));
-    assert_eq!(l.of("jump"), top_level(ladder("PLYO/BODY_WEIGHT_JUMP_SQUAT")));
+    let s = followed(60, &gear());
+    let l = levels(&s, s[59].date, &gear());
+    assert_eq!(l.of("jump"), top(ladder("PLYO/BODY_WEIGHT_JUMP_SQUAT")));
+    assert_eq!(l.of("squat"), 15);
+}
+
+// ---- equipment ----
+
+#[test]
+fn every_equipment_fills_every_session() {
+    let all = Equipment {
+        band: true,
+        dumbbells: vec![2.0, 10.0, 40.0],
+        kettlebells: vec![16.0],
+        barbell: Some(Barbell { from: 20.0, to: 100.0 }),
+        rack: true,
+        ..gear()
+    };
+    for mask in 0..128u32 {
+        let on = |i: u32| mask & (1 << i) != 0;
+        let g = Equipment {
+            pull_up_bar: on(0),
+            bench: on(1),
+            band: on(2),
+            dumbbells: if on(3) { all.dumbbells.clone() } else { vec![] },
+            kettlebells: if on(4) { all.kettlebells.clone() } else { vec![] },
+            barbell: all.barbell.filter(|_| on(5)),
+            rack: on(5) && on(6),
+        };
+        for kind in SESSIONS {
+            for block in 0..3 {
+                for level in [0, u16::MAX] {
+                    let ex = build(kind, block, 3, &g, &|_| level);
+                    assert_eq!(ex.len(), if kind.is_legs() { 7 } else { 6 });
+                    for e in &ex[2..] {
+                        let s = ladder_of(&e.exercise).unwrap().steps.iter().find(|s| s.exercise == e.exercise).unwrap();
+                        assert!(s.needs.iter().all(|n| g.has(*n)), "{g:?} {}", e.exercise);
+                        assert_eq!(e.load_g.is_some(), s.start_kg > 0);
+                    }
+                }
+            }
+        }
+        for l in LADDERS {
+            assert!(doses(l, &g).is_sorted(), "{}", l.id);
+        }
+    }
+}
+
+#[test]
+fn weights_take_over_where_they_help() {
+    let at = |g: &Equipment, kind, i: usize| {
+        (0..2).map(|b| build(kind, b, 3, g, &|_| 0)[i].exercise.clone()).collect::<Vec<_>>()
+    };
+    let g = weights(&[8.0, 12.0]);
+    assert_eq!(at(&g, StrengthSession::Legs, 3), ["SQUAT/GOBLET_SQUAT"; 2]);
+    assert_eq!(at(&g, StrengthSession::Legs, 4), ["LUNGE/DUMBBELL_BULGARIAN_SPLIT_SQUAT", "SQUAT/DUMBBELL_STEP_UP"]);
+    assert_eq!(at(&g, StrengthSession::CoreA, 5), ["PULL_UP/JUMPING_PULL_UPS", "ROW/DUMBBELL_ROW"]);
+    let none = Equipment { pull_up_bar: false, bench: false, ..gear() };
+    assert_eq!(at(&none, StrengthSession::CoreA, 5), ["SHOULDER_STABILITY/FLOOR_I_RAISE"; 2]);
+    assert_eq!(at(&none, StrengthSession::Legs, 4), ["LUNGE/LUNGE"; 2]);
+}
+
+#[test]
+fn reps_first_then_the_next_weight() {
+    let goblet = ladder("SQUAT/GOBLET_SQUAT");
+    let list = |kg: &[f64]| doses(goblet, &weights(kg)).into_iter().map(|d| (d.load_g.unwrap() / 1000, d.target)).collect::<Vec<_>>();
+    // Lighter than the start is left out; 16 is a big jump from 10, so more reps come first.
+    let l = list(&[4.0, 8.0, 10.0, 16.0]);
+    assert_eq!(l[..4], [(8, 8), (8, 10), (8, 12), (10, 8)]);
+    assert_eq!(l[3..11], [(10, 8), (10, 10), (10, 12), (10, 14), (10, 16), (10, 18), (10, 20), (16, 8)]);
+    assert_eq!(l.last(), Some(&(16, 20)));
+    // Only light ones: the heaviest.
+    assert_eq!(list(&[2.0, 4.0])[0], (4, 8));
+}
+
+#[test]
+fn a_weight_moves_on_every_session() {
+    let g = weights(&[8.0, 10.0, 12.0]);
+    let s = followed(5, &g);
+    let squats: Vec<String> = s.iter().map(|s| dose_at(&s.exercises, 3)).collect();
+    let want = ["8 kg x 8", "8 kg x 10", "8 kg x 12", "10 kg x 8", "10 kg x 10"];
+    assert_eq!(squats, want.map(|w| format!("SQUAT/GOBLET_SQUAT {w}")));
+
+    let after = |f, rpe| {
+        let mut s = followed(2, &g);
+        s[1].feedback = f;
+        s[1].rpe = rpe;
+        dose_at(&build(StrengthSession::Legs, 0, 3, &g, &|id| levels(&s, s[1].date, &g).of(id)), 3)
+    };
+    assert_eq!(after(Some(Feedback::TooEasy), None), "SQUAT/GOBLET_SQUAT 10 kg x 8", "straight to the next weight");
+    assert_eq!(after(Some(Feedback::TooHard), None), "SQUAT/GOBLET_SQUAT 8 kg x 8");
+    assert_eq!(after(None, Some(9)), "SQUAT/GOBLET_SQUAT 8 kg x 10");
+}
+
+#[test]
+fn a_change_of_equipment_keeps_the_place() {
+    let before = weights(&[8.0, 10.0, 12.0]);
+    let s = followed(5, &before); // the last one: 10 kg x 10, so 10 kg x 12 next
+    let next = |g: &Equipment| dose_at(&build(StrengthSession::Legs, 0, 3, g, &|id| levels(&s, s[4].date, g).of(id)), 3);
+    assert_eq!(next(&before), "SQUAT/GOBLET_SQUAT 10 kg x 12");
+    assert_eq!(next(&weights(&[8.0, 9.0, 10.0, 12.0])), "SQUAT/GOBLET_SQUAT 10 kg x 12", "a weight more");
+    assert_eq!(next(&weights(&[8.0, 12.0])), "SQUAT/GOBLET_SQUAT 12 kg x 8", "10 kg gone: from the top of 8 kg");
+    assert_eq!(next(&gear()), "SQUAT/AIR_SQUAT 0 kg x 8");
+    // Without the bar the hanging steps go; with it back, the rider is where they were.
+    let hang = ladder("LEG_RAISE/LYING_STRAIGHT_LEG_RAISE");
+    assert_eq!(doses(hang, &Equipment { pull_up_bar: false, ..gear() }).len(), 4);
+}
+
+#[test]
+fn the_overview_says_what_comes_next() {
+    let g = weights(&[8.0, 10.0]);
+    let s = followed(2, &g);
+    let o = overview(&levels(&s, s[1].date, &g), &g, 0);
+    let squat = o.iter().find(|m| m.title == "Squat").unwrap();
+    assert!(squat.current);
+    assert_eq!((squat.now.work, squat.now.load_g), (Work::Reps(12), Some(8000)));
+    assert_eq!((squat.next.as_ref().unwrap().load_g, squat.sessions_left), (Some(10000), 1));
+    assert_eq!((squat.rungs.len(), squat.at), (2, 0));
+    let legs: Vec<bool> = o.iter().filter(|m| m.title == "One leg").map(|m| m.current).collect();
+    assert_eq!(legs, [true, false]);
+    let jump = o.iter().find(|m| m.title == "Jump").unwrap();
+    assert_eq!((jump.sessions_left, jump.rungs.len()), (2, 2), "two sessions done, two more to the next");
+}
+
+#[test]
+fn equipment_is_tidied() {
+    let g = Equipment {
+        dumbbells: vec![12.0, 7.6, f64::NAN, 12.0, 900.0],
+        rack: true,
+        barbell: Some(Barbell { from: 60.0, to: 20.0 }),
+        ..gear()
+    }
+    .sanitized();
+    assert_eq!(g.dumbbells, [7.5, 12.0, 100.0]);
+    assert_eq!(g.barbell, Some(Barbell { from: 60.0, to: 60.0 }));
+    assert!(!Equipment { rack: true, ..gear() }.sanitized().rack, "a rack is for a barbell");
+    let json: Equipment = serde_json::from_str(r#"{"band":true}"#).unwrap();
+    assert_eq!(json, Equipment { band: true, ..gear() });
 }
 
 // ---- placement ----
@@ -330,6 +512,7 @@ impl Run {
             sessions: &self.sessions,
             states: &states,
             levels: &self.levels,
+            gear: &gear(),
             today,
             tired: self.tired,
             enabled: self.enabled,
@@ -468,7 +651,7 @@ fn what_a_session_record_holds() {
     assert_eq!((s.role, s.target_tss, s.title.as_str(), s.plan_id.as_deref()), (Role::Strength, 0.0, "Legs", Some("p")));
     assert_eq!((s.planned_date, s.pinned, s.id.as_str()), (s.date, false, "p-2026-11-23-legs1"));
     let SessionKind::Strength { exercises, .. } = &s.kind else { panic!() };
-    assert_eq!(*exercises, build(StrengthSession::Legs, 0, 2, &|_| 0), "2 sets for the first leg sessions");
+    assert_eq!(*exercises, build(StrengthSession::Legs, 0, 2, &gear(), &|_| 0), "2 sets for the first leg sessions");
     assert_eq!(s.duration_min, duration_min(exercises));
     let cores: Vec<_> = run.sessions.iter().filter(|s| s.date < d(MON).shift(7)).map(kind).filter(|k| !k.is_legs()).collect();
     assert_eq!(cores, [StrengthSession::CoreA, StrengthSession::CoreB]);
@@ -654,7 +837,7 @@ fn progress_updates_upcoming_exercises_only() {
     run.do_it(d(MON).shift(2), false);
     let done: Vec<DoneStrength> = [1, 3].map(|k| done(StrengthSession::Legs, d(MON).shift(k))).into();
     let today = d(MON).shift(4);
-    run.levels = levels(&done, today);
+    run.levels = levels(&done, today, &gear());
     let r = run.go(today);
     assert!(r.remove.is_empty() && !r.write.is_empty());
     for s in &r.write {

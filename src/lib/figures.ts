@@ -22,6 +22,10 @@ export interface Figure {
   knee: V; elbow: V;
   /** Props: boxes [x, y, w, h], a wall's x, a bar's [x1, x2, y]. */
   box?: [number, number, number, number]; wall?: number; bar?: [number, number, number];
+  /** A weight, in the near hand unless `at` says else. */
+  load?: { kind: "dumbbell" | "kettlebell" | "barbell"; at?: "far" | "shoulder" | "hip" };
+  /** An elastic band around the ankles, or from a point (or the near foot) to a part of the body. */
+  band?: "ankles" | [from: V | "foot", to: "hand" | "shoulder" | "foot"];
   legs?: false;
   /** The feet turn around the hips (straight legs raised) instead of going straight to the next pose. */
   swing?: true;
@@ -174,6 +178,26 @@ const stepDown = (() => {
   return [[0, s], [3000, d], [3200, d], [4000, s], [4400, s]] as Frame[];
 })();
 
+/** Both hands holding a weight against the chest. */
+const chest = (q: Pose): Pose => {
+  const s = pol(q.h, q.t, TRUNK);
+  return { ...q, ha: add(s, 11, 13), hb: add(s, 12, 14) };
+};
+/** The hands at the shoulders, on a bar or a band. */
+const racked = (q: Pose): Pose => {
+  const s = pol(q.h, q.t, TRUNK);
+  return { ...q, ha: add(s, 3, 5), hb: add(s, 4, 5) };
+};
+const DB: Partial<Figure> = { load: { kind: "dumbbell" } };
+
+const sideWalk = (() => {
+  const at = (x: number, a: number, b: number, h = 56) => p({ h: [x, h], a: [a, 94], b: [b, 94], ha: [x + 4, h - 13], hb: [x - 4, h - 13] }, FRONT);
+  const [s, one, two] = [at(30, 38, 22), at(37, 54, 22, 58), at(46, 54, 38)];
+  const [far, end] = [at(53, 70, 38, 58), at(62, 70, 54)];
+  const back = [mirror(one, 46), mirror(two, 46), mirror(far, 46)];
+  return [[0, s], [500, one], [1000, two], [1400, two], [1900, far], [2400, end], [2900, end], [3400, back[0]], [3900, back[1]], [4300, back[1]], [4800, back[2]], [5300, s], [5700, s]] as Frame[];
+})();
+
 const LOW: Partial<Figure> = { vb: LYING };
 const BAR_SIDE: Partial<Figure> = { vb: HANG, g: 118, bar: [48, 53, 7] };
 const BAR_FRONT: Partial<Figure> = { vb: HANG, g: 118, bar: [12, 88, 7], elbow: [-1, 1] };
@@ -223,6 +247,53 @@ export const FIGURES: Record<string, Figure> = {
   "SQUAT/STAGGERED_SQUAT": side(rep(
     p({ h: [43, 50.8], a: [48, 94], b: [32, 92], tb: [6, 4], ha: [44, 50], hb: [46, 50] }),
     p({ h: [32, 72], t: -56, hd: -75, a: [48, 94], b: [32, 92], tb: [6, 4], ha: [74, 46], hb: [76, 47] }), 1500, 300, 1000)),
+
+  "SQUAT/GOBLET_SQUAT": side((() => {
+    const [up, down] = [chest(STAND), chest(p({ t: -62, hd: -80 }, SQUAT))];
+    return [[0, up], [1700, down], [2000, down], [2700, up], [3200, up]] as Frame[];
+  })(), DB),
+  "SQUAT/BARBELL_BACK_SQUAT": side((() => {
+    const [up, down] = [racked(STAND), racked(p({ t: -60, hd: -72 }, SQUAT))];
+    return [[0, up], [1700, down], [2000, down], [2800, up], [3300, up]] as Frame[];
+  })(), { load: { kind: "barbell", at: "shoulder" }, vb: "0 -8 100 110" }),
+  "SQUAT/DUMBBELL_SPLIT_SQUAT": side(rep(
+    chest(p({ h: [48, 55], a: [66, 94], b: [30, 90], tb: [4, 6] })), chest(p({ h: [49, 72], a: [66, 94], b: [30, 90], tb: [4, 6] })), 1500, 300, 1000), DB),
+  "LUNGE/DUMBBELL_BULGARIAN_SPLIT_SQUAT": side(rep(
+    chest(p({ h: [52, 54], a: [60, 94], b: [22, 73], tb: [-5, 2] })), chest(p({ h: [47, 70], t: -80, a: [60, 94], b: [22, 73], tb: [-5, 2] })), 1500, 300, 1000),
+    { ...DB, box: [4, 77, 24, 20] }),
+  "SQUAT/DUMBBELL_STEP_UP": side(stepUp.map(([t, q]) => [t, chest(q)] as Frame), { ...DB, vb: "0 -28 104 130", box: [54, 77, 40, 20] }),
+  "DEADLIFT/SINGLE_LEG_ROMANIAN_DEADLIFT_WITH_DUMBBELL": side((() => {
+    const up = p({ ha: [49, 48], hb: [50, 48] });
+    const half = p({ h: [44, 51], t: -49, hd: -52, b: [14, 83], tb: [2, 7], ha: [62, 56], hb: [63, 56] });
+    const low = p({ h: [42, 51.5], t: -8, hd: -5, a: [46, 94], b: [-1, 53], tb: [-2, 7], ha: [71, 75], hb: [72, 75] });
+    return [[0, up], [900, half], [1800, low], [2100, low], [2700, half], [3300, up], [3700, up]] as Frame[];
+  })(), { ...DB, swing: true, vb: "-12 -4 112 106" }),
+  "HIP_RAISE/KETTLEBELL_SWING": side((() => {
+    const back = p({ h: [36, 58], t: -20, hd: -25, a: [48, 94], b: [51, 94], ha: [42, 66], hb: [43, 66] });
+    const top = p({ h: [48, 50.2], a: [48, 94], b: [51, 94], ha: [77, 24], hb: [77, 25] });
+    return [[0, back], [600, top], [850, top], [1500, back], [1650, back]] as Frame[];
+  })(), { load: { kind: "kettlebell" } }),
+  "DEADLIFT/BARBELL_DEADLIFT": side(rep(
+    p({ h: [33, 70], t: -36, hd: -40, a: [48, 94], b: [50, 94], ha: [57, 79.5], hb: [58, 79.5] }),
+    p({ h: [47, 50.2], a: [48, 94], b: [50, 94], ha: [51, 47.5], hb: [52, 47.5] }), 1000, 500, 1500), { load: { kind: "barbell" } }),
+  "HIP_RAISE/BARBELL_HIP_THRUST_ON_FLOOR": side(rep(
+    p({ ha: [45, 83], hb: [46, 83] }, BRIDGE_DOWN), p({ ha: [40, 71], hb: [41, 71] }, BRIDGE), 1000, 1000, 1200), { ...LOW, elbow: [1, 1], load: { kind: "barbell", at: "hip" } }),
+  "LEG_CURL/BAND_GOOD_MORNING": side(rep(racked(STAND), racked(p({ h: [36, 54], t: -15, hd: -12 })), 1500, 300, 1100), { band: ["foot", "shoulder"] }),
+  "CALF_RAISE/SINGLE_LEG_STANDING_DUMBBELL_CALF_RAISE": side(rep(
+    p({ hb: [36, 47] }, calfOne(CALF_DOWN, 84)), p({ hb: [36, 39] }, calfOne(CALF_UP, 76)), 1300, 600, 1500),
+    { vb: "0 -10 100 122", g: 106, box: [51, 94, 26, 12], wall: 76, load: { kind: "dumbbell", at: "far" } }),
+  "ROW/DUMBBELL_ROW": side((() => {
+    const low = p({ h: [40, 54], t: -12, hd: -8, a: [38, 94], b: [56, 94], ha: [70, 76], hb: [56, 71] });
+    return rep(low, p({ ha: [56, 58] }, low), 900, 400, 1300);
+  })(), DB),
+  "HYPEREXTENSION/ONE_ARM_ROW_WITH_BAND": side((() => {
+    const out = p({ h: [40, 52], a: [48, 94], b: [32, 92], tb: [6, 4], ha: [68, 29], hb: [40, 51] });
+    return rep(out, p({ ha: [48, 36] }, out), 900, 500, 1300);
+  })(), { wall: 93, band: [[93, 30], "hand"] }),
+  "HIP_STABILITY/BAND_SIDE_LYING_LEG_RAISE": front(rep(ONSIDE, p({ a: [92, 67] }, ONSIDE), 1000, 300, 1600), { swing: true, vb: "-14 30 122 74", band: "ankles" }),
+  "HIP_STABILITY/LATERAL_WALKS_WITH_BAND_AT_ANKLES": front(sideWalk, { band: "ankles", vb: "-4 -4 100 106" }),
+  "PULL_UP/BAND_ASSISTED_CHIN_UP": front(rep(HANG_F, PULL_UP, 1200, 400, 1800), { ...BAR_FRONT, band: [[50, 7], "foot"] }),
+  "SHOULDER_STABILITY/FLOOR_I_RAISE": side(rep(PRONE, p({ ha: [102, 78], hb: [102, 79] }, PRONE), 900, 900, 1300), { vb: "-8 34 122 70" }),
 
   "LUNGE/LUNGE": side([[0, lungeStand], [600, LUNGE_MID], [1500, LUNGE], [1800, LUNGE], [2500, LUNGE_MID], [3000, lungeStand], [3500, lungeStand]]),
   "LUNGE/WALKING_LUNGE": side(walk, { vb: "-6 -4 116 106" }),
@@ -358,6 +429,14 @@ export function solve(f: Figure, q: Pose): Body {
 const n1 = (v: number) => v.toFixed(1);
 const line = (cls: string, w: number, ...pts: V[]) => `<polyline class="${cls}" stroke-width="${w}" points="${pts.map((x) => `${n1(x[0])},${n1(x[1])}`).join(" ")}"/>`;
 
+/** A weight held at `at`, the bar seen from its end. */
+function weight(kind: "dumbbell" | "kettlebell" | "barbell", [x, y]: V): string {
+  const disc = (cy: number, r: number, cls = "weight") => `<circle class="${cls}" cx="${n1(x)}" cy="${n1(cy)}" r="${r}"/>`;
+  if (kind === "barbell") return disc(y, 11) + disc(y, 2.5, "hub");
+  if (kind === "kettlebell") return line("grip", 2.4, [x - 3.5, y + 5], [x - 3, y], [x + 3, y], [x + 3.5, y + 5]) + disc(y + 9, 6);
+  return `<rect class="weight" x="${n1(x - 8)}" y="${n1(y - 4)}" width="5.5" height="8" rx="1.6"/><rect class="weight" x="${n1(x + 2.5)}" y="${n1(y - 4)}" width="5.5" height="8" rx="1.6"/>` + line("grip", 2.4, [x - 4, y], [x + 4, y]);
+}
+
 /** The figure's SVG content at `ms`; colours come from the classes near, far, body and prop. */
 export function drawFigure(f: Figure, ms: number): string {
   const q = poseAt(f, ms);
@@ -373,10 +452,17 @@ export function drawFigure(f: Figure, ms: number): string {
     + (f.box ? `<rect class="prop" x="${f.box[0]}" y="${f.box[1]}" width="${f.box[2]}" height="${f.box[3]}" rx="2"/>` : "")
     + (f.wall != null ? `<rect class="prop" x="${f.wall}" y="0" width="5" height="${f.g}" rx="2"/>` : "")
     + (f.bar ? `<path class="bar" d="M${f.bar[0]} ${f.bar[2]}H${f.bar[1]}"/>` : "");
+  const near = b.arms[0].to, foot = b.legs[0].to;
+  const spot = { hand: near, far: b.arms[1].to, shoulder: add(b.shoulder, -4, -1), hip: add(q.h, 0, -11) }[f.load?.at ?? "hand"];
+  const load = f.load ? weight(f.load.kind, spot) : "";
+  const behind = f.load?.at === "far" || f.load?.at === "shoulder";
+  const band = !f.band ? "" : f.band === "ankles" ? line("band", 2.2, foot, b.legs[1].to)
+    : line("band", 2.2, f.band[0] === "foot" ? add(foot, 3, 1) : f.band[0], { hand: near, shoulder: b.shoulder, foot }[f.band[1]]);
   const head = `<circle class="body fill" cx="${n1(b.head[0])}" cy="${n1(b.head[1])}" r="6.5" stroke="none"/>`;
   // Lying on the side, the lower arm is behind.
   const upright = Math.abs(q.t + 90) < 45;
-  return f.view === "front"
-    ? props + leg(1, "near") + leg(0, "near") + (upright ? "" : arm(1, "near")) + trunk + head + (upright ? arm(1, "near") : "") + arm(0, "near")
-    : props + arm(1, "far") + leg(1, "far") + trunk + leg(0, "near") + head + arm(0, "near");
+  const back = props + (behind ? load : ""), over = band + (behind ? "" : load);
+  return (f.view === "front"
+    ? back + leg(1, "near") + leg(0, "near") + (upright ? "" : arm(1, "near")) + trunk + head + (upright ? arm(1, "near") : "") + arm(0, "near")
+    : back + arm(1, "far") + leg(1, "far") + trunk + leg(0, "near") + head + arm(0, "near")) + over;
 }

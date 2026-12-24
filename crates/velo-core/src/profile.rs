@@ -8,9 +8,12 @@
 //! Our own model: the questions follow zwo-workout-builder's UX idea (time per week,
 //! goal, rider type, weak spots, cadence drills), but no code or data comes from it (D-05).
 //!
-//! JSON (camelCase): `{weeklyHours, experience, goal, riderType, weakSpots, cadenceDrills}`.
+//! JSON (camelCase): `{weeklyHours, experience, goal, riderType, weakSpots, cadenceDrills,
+//! strength, equipment}`.
 
 use serde::{Deserialize, Serialize};
+
+use crate::strength::Equipment;
 
 /// Hours per week the profile accepts (0.5-hour steps).
 pub const WEEKLY_HOURS_RANGE: (f64, f64) = (2.0, 20.0);
@@ -224,6 +227,9 @@ pub struct TrainingProfile {
     pub cadence_drills: bool,
     /// Strength sessions in the plan (D-63).
     pub strength: bool,
+    /// What they are done with; `None` until the rider says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equipment: Option<Equipment>,
 }
 
 impl Default for TrainingProfile {
@@ -238,6 +244,7 @@ impl Default for TrainingProfile {
             weak_spots: Vec::new(),
             cadence_drills: false,
             strength: true,
+            equipment: None,
         }
     }
 }
@@ -255,7 +262,13 @@ impl TrainingProfile {
             }
         }
         self.weak_spots = seen;
+        self.equipment = self.equipment.map(Equipment::sanitized);
         self
+    }
+
+    /// The equipment to plan with.
+    pub fn gear(&self) -> Equipment {
+        self.equipment.clone().unwrap_or_default()
     }
 
     /// Whether the profile asks for low-cadence work (climbing or gravel goal, or the weak spot).
@@ -288,6 +301,7 @@ mod tests {
             weak_spots: vec![WeakSpot::SustainedPower, WeakSpot::LowCadence],
             cadence_drills: true,
             strength: false,
+            equipment: None,
         };
         let v = serde_json::to_value(&p).unwrap();
         assert_eq!(

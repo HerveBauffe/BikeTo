@@ -90,9 +90,11 @@ The load of each week comes from your fitness and your fatigue, not from a fixed
 
 <img src="../assets/screenshots/strength.png" alt="A strength session" width="260">
 
-Short sessions, legs or core, placed around your rides so they don't ruin the hard ones, one a day at most. You need no weights, only a pull-up bar and a chair.
+Short sessions, legs or core, placed around your rides so they don't ruin the hard ones, one a day at most. Tell BikeTo what you have (pull-up bar, bench or chair, elastic bands, dumbbells, kettlebells, barbell) in **Settings › Training › Equipment and progress**, and the exercises follow. With nothing at all, you train with your own weight.
 
-Your Garmin watch runs the session and counts the reps. BikeTo shows each exercise with a small moving figure and a short explanation. Exercises get harder as you do them, and you can say if a session was too hard or too easy.
+You do more reps first, then take a heavier weight or a harder exercise. The same page shows where you are on each movement and what comes next.
+
+Your Garmin watch runs the session and counts the reps. BikeTo shows each exercise with a small moving figure and a short explanation. After a session you can say if it was too hard or too easy.
 
 Don't want it? Turn it off in **Settings › Training**.
 
@@ -112,7 +114,7 @@ Don't want it? Turn it off in **Settings › Training**.
 
 - **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good.
 - **Totals**: distance, time and climbing by week, month and year, compared with last year.
-- **Power curve**: your best power for every duration.
+- **Power**: your best power for every duration, and your last 8 weeks next to your best ever for sprints, attacks and climbs.
 
 The main terms:
 

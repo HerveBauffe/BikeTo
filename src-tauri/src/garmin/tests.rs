@@ -983,7 +983,7 @@ fn a_garmin_bike_matches_one_bike() {
 
 fn legs(id: &str, offset: i32, level: u16) -> PlannedSession {
     use velo_core::strength::{StrengthSession, build};
-    let exercises = build(StrengthSession::Legs, 0, 3, &|_| level);
+    let exercises = build(StrengthSession::Legs, 0, 3, &Default::default(), &|_| level);
     PlannedSession {
         title: "Legs".into(),
         role: Role::Strength,

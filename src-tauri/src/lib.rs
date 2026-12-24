@@ -141,6 +141,7 @@ pub fn run() {
             plan::plan_regrid,
             plan::plan_set_events,
             plan::plan_adapt,
+            plan::strength_overview,
             plan::plan_rest_policy,
             plan::calendar_range,
             plan::availability_window,

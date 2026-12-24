@@ -42,5 +42,9 @@
   svg :global(.fill) { fill: var(--on-primary-container); }
   svg :global(.floor) { stroke: var(--outline); stroke-width: 1.6; }
   svg :global(.prop) { fill: var(--outline); }
+  svg :global(.weight) { fill: var(--text); }
+  svg :global(.hub) { fill: var(--low); }
+  svg :global(.grip) { stroke: var(--text); }
+  svg :global(.band) { stroke: var(--text); }
   svg :global(.bar) { stroke: var(--outline); stroke-width: 4; }
 </style>

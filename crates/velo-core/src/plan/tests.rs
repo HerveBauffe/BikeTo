@@ -4073,7 +4073,7 @@ fn strength_session(id: &str, date: Day, kind: StrengthSession) -> PlannedSessio
         title: kind.title().into(),
         duration_min: 40,
         target_tss: 0.0,
-        ..session(id, date, SessionKind::Strength { session: kind, exercises: strength::build(kind, 0, 3, &|_| 0) })
+        ..session(id, date, SessionKind::Strength { session: kind, exercises: strength::build(kind, 0, 3, &strength::Equipment::default(), &|_| 0) })
     }
 }
 

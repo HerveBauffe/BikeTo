@@ -3,6 +3,8 @@
   // steps (one part per step). The parent owns the value and stores it.
   import Segmented from "./Segmented.svelte";
   import Toggle from "./Toggle.svelte";
+  import { equipmentText } from "./equipment";
+  import { go } from "./stores/router.svelte";
   import {
     clampHours, EXPERIENCES, GOALS, HOURS_MAX, HOURS_MIN, MAX_WEAK_SPOTS, RIDER_TYPES, toggleWeakSpot, WEAK_SPOTS,
     type TrainingProfile, type WizardStepId,
@@ -98,6 +100,12 @@
     <div class="toggle-row">
       <Toggle label="Strength sessions in the plan" hint="Legs and core around your rides, sent to your Garmin watch" checked={value.strength} onchange={(v) => set({ strength: v })} />
     </div>
+    {#if value.strength}
+      <div class="field">
+        <span class="name">Equipment and progress<small class="muted">{equipmentText(value.equipment)}</small></span>
+        <button onclick={() => go("strength")}>{value.equipment ? "Open" : "Set up"}</button>
+      </div>
+    {/if}
   {/if}
 </div>
 

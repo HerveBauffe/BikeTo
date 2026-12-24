@@ -2,7 +2,7 @@
 export type Screen =
   /** "home" is Today. */
   | "home" | "library" | "settings" | "ride" | "summary" | "activity"
-  | "workout" | "editor" | "dashboard" | "calendar" | "plan" | "planGrid" | "week"
+  | "workout" | "editor" | "dashboard" | "calendar" | "plan" | "planGrid" | "week" | "strength"
   | "gear" | "bike" | "component";
 
 /** `anchor`: a section the next screen should open at (e.g. Settings → "goals"); the screen clears it. */
@@ -51,7 +51,8 @@ export function back(): boolean {
   if (blocked(() => back())) return true;
   const prev = router.stack.pop();
   if (!prev) return false;
-  router.anchor = null;
+  // Strength opens from Settings › Training: back to that section.
+  router.anchor = prev === "settings" && router.screen === "strength" ? "training" : null;
   router.screen = prev;
   top();
   return true;

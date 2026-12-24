@@ -207,6 +207,7 @@
         {:else}
           <p class="muted">Do it with your Garmin watch. The recording marks it done.</p>
         {/if}
+        <button onclick={() => { onclose(); go("strength"); }}>Equipment and progress</button>
       {/if}
 
       <div class="actions">

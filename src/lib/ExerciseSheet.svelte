@@ -3,9 +3,10 @@
   // For reference: the watch counts the reps and the rest.
   import Figure, { motion } from "./Figure.svelte";
   import Sheet from "./Sheet.svelte";
+  import type { Snippet } from "svelte";
   import { doseLine, type PlannedExercise } from "./strength";
 
-  let { exercises, index = $bindable(0), onclose }: { exercises: PlannedExercise[]; index: number; onclose: () => void } = $props();
+  let { exercises, index = $bindable(0), onclose, children }: { exercises: PlannedExercise[]; index: number; onclose: () => void; /** More about it, under the cue. */ children?: Snippet } = $props();
   const e = $derived(exercises[index]);
 </script>
 
@@ -14,6 +15,7 @@
   <h2>{e.label}</h2>
   <p class="dose">{doseLine(e)}</p>
   <p class="cue">{e.cue}</p>
+  {@render children?.()}
   <div class="group">
     <button disabled={index === 0} onclick={() => index--}>Previous</button>
     <button onclick={() => (motion.on = !motion.on)}>{motion.on ? "Pause" : "Play"}</button>

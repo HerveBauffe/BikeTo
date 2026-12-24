@@ -33,18 +33,27 @@ fn set(e: &PlannedExercise, first: usize, child: Option<usize>) -> Vec<Value> {
             v["exerciseName"] = name.into();
         }
         v["description"] = text.into();
+        if let Some(g) = e.load_g {
+            v["weightValue"] = json!(f64::from(g) / 1000.0);
+            v["weightUnit"] = json!({ "unitId": 8, "unitKey": "kilogram", "factor": 1000.0 });
+        }
         out.push(v);
     };
     let (reps, time) = ((10, "reps"), (2, "time"));
+    // In the note too: not every watch shows the weight before the set.
+    let cue = match e.load_g {
+        Some(g) => format!("{} kg. {}", f64::from(g) / 1000.0, e.cue),
+        None => e.cue.clone(),
+    };
     match (e.work, e.per_side) {
         // The watch counts both sides together.
-        (Work::Reps(n), true) => work(reps, n * 2, format!("{n} per side. {}", e.cue)),
-        (Work::Reps(n), false) => work(reps, n, e.cue.clone()),
+        (Work::Reps(n), true) => work(reps, n * 2, format!("{n} per side. {cue}")),
+        (Work::Reps(n), false) => work(reps, n, cue),
         (Work::Seconds(s), true) => {
-            work(time, s, format!("Left side. {}", e.cue));
-            work(time, s, format!("Right side. {}", e.cue));
+            work(time, s, format!("Left side. {cue}"));
+            work(time, s, format!("Right side. {cue}"));
         }
-        (Work::Seconds(s), false) => work(time, s, e.cue.clone()),
+        (Work::Seconds(s), false) => work(time, s, cue),
     }
     if e.rest_s > 0 {
         out.push(step(first + out.len(), (5, "rest"), time, e.rest_s, child));

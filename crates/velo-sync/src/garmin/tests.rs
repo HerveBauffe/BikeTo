@@ -640,8 +640,19 @@ fn max_hr_answers() {
 
 // ---- strength workouts ----
 
+#[test]
+fn a_weight_goes_along_and_into_the_note() {
+    use velo_core::strength::Work;
+    let e = velo_core::strength::PlannedExercise { load_g: Some(12_500), ..exercise("SQUAT/GOBLET_SQUAT", 3, Work::Reps(8), false, 90) };
+    let v = strength_to_garmin(&[e], 600, "Legs", "");
+    let step = &v["workoutSegments"][0]["workoutSteps"][0]["workoutSteps"][0];
+    assert_eq!(step["weightValue"], 12.5);
+    assert_eq!(step["weightUnit"]["unitKey"], "kilogram");
+    assert_eq!(step["description"], "12.5 kg. Slowly.");
+}
+
 fn exercise(name: &str, sets: u8, work: velo_core::strength::Work, per_side: bool, rest_s: u16) -> velo_core::strength::PlannedExercise {
-    velo_core::strength::PlannedExercise { exercise: name.into(), label: "x".into(), cue: "Slowly.".into(), sets, work, per_side, rest_s }
+    velo_core::strength::PlannedExercise { exercise: name.into(), label: "x".into(), cue: "Slowly.".into(), sets, work, per_side, rest_s, load_g: None }
 }
 
 /// Every step in order, repeat groups and their children.
@@ -692,7 +703,7 @@ fn strength_per_side_doubles_reps_and_splits_holds() {
 #[test]
 fn strength_body_sport_and_step_order() {
     use velo_core::strength::{StrengthSession, build};
-    let v = strength_to_garmin(&build(StrengthSession::CoreB, 0, 3, &|_| 0), 1500, "Core B", "d");
+    let v = strength_to_garmin(&build(StrengthSession::CoreB, 0, 3, &Default::default(), &|_| 0), 1500, "Core B", "d");
     let sport = json!({ "sportTypeId": 5, "sportTypeKey": "strength_training" });
     assert_eq!((&v["sportType"], &v["workoutSegments"][0]["sportType"]), (&sport, &sport));
     assert_eq!((v["workoutName"].as_str(), v["estimatedDurationInSecs"].as_i64()), (Some("Core B"), Some(1500)));
@@ -705,7 +716,7 @@ fn every_session_fits_garmins_step_limit() {
     use velo_core::strength::{StrengthSession::*, build};
     for kind in [Legs, ShortLegs, CoreA, CoreB] {
         for level in [0, u16::MAX] {
-            let v = strength_to_garmin(&build(kind, 0, 3, &|_| level), 0, "x", "");
+            let v = strength_to_garmin(&build(kind, 0, 3, &Default::default(), &|_| level), 0, "x", "");
             assert!(flat(steps(&v)).len() <= MAX_STEPS);
         }
     }

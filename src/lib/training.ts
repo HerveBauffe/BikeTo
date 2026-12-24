@@ -2,6 +2,7 @@
 // lists shown in Settings and in the generator's setup steps, and the pure helpers behind
 // them (tested in training.test.ts). Stored in `settings/training` via `training_set`.
 import { invoke } from "@tauri-apps/api/core";
+import { DEFAULT_EQUIPMENT, type Equipment } from "./equipment";
 
 export type Experience = "none" | "underOne" | "oneToThree" | "threePlus";
 export type Goal =
@@ -21,6 +22,8 @@ export interface TrainingProfile {
   cadenceDrills: boolean;
   /** Strength sessions in the plan (D-63). */
   strength: boolean;
+  /** What they are done with; null until the rider says. */
+  equipment: Equipment | null;
 }
 
 /** `settings/training`. */
@@ -39,6 +42,7 @@ export const DEFAULT_TRAINING: TrainingProfile = {
   weakSpots: [],
   cadenceDrills: false,
   strength: true,
+  equipment: null,
 };
 
 interface Opt<T> { value: T; label: string; hint: string }
@@ -109,7 +113,7 @@ export function sanitize(p: Partial<TrainingProfile> | null | undefined): Traini
   for (const w of t.weakSpots ?? []) {
     if (WEAK_SPOTS.some((o) => o.value === w) && !spots.includes(w) && spots.length < MAX_WEAK_SPOTS) spots.push(w);
   }
-  return { ...t, weeklyHours: clampHours(t.weeklyHours), weakSpots: spots, cadenceDrills: !!t.cadenceDrills, strength: !!t.strength };
+  return { ...t, weeklyHours: clampHours(t.weeklyHours), weakSpots: spots, cadenceDrills: !!t.cadenceDrills, strength: !!t.strength, equipment: t.equipment ? { ...DEFAULT_EQUIPMENT, ...t.equipment } : null };
 }
 
 // ---- setup steps (generator wizard) ----
@@ -173,7 +177,7 @@ export const profileHeadline = (p: TrainingProfile): string =>
 export const profileOf = (t: TrainingSettings): TrainingProfile =>
   sanitize({
     weeklyHours: t.weeklyHours, experience: t.experience, goal: t.goal, riderType: t.riderType,
-    weakSpots: t.weakSpots, cadenceDrills: t.cadenceDrills, strength: t.strength,
+    weakSpots: t.weakSpots, cadenceDrills: t.cadenceDrills, strength: t.strength, equipment: t.equipment,
   });
 
 export const setTraining = (profile: TrainingProfile) => invoke<TrainingSettings>("training_set", { profile });

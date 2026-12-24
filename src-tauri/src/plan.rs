@@ -552,7 +552,7 @@ fn replan_in(conn: &Connection, p: &Plan, now_ms: i64, tz: i32, with_workouts: b
         today,
     });
     let Env { rider, profile } = env(conn)?;
-    let (tired, wants_strength) = (fatigue.is_some(), profile.strength);
+    let (tired, wants_strength, gear) = (fatigue.is_some(), profile.strength, profile.gear());
     let mut r = plan::replan(&ReplanInput {
         plan: p,
         sessions: &sessions,
@@ -584,7 +584,8 @@ fn replan_in(conn: &Connection, p: &Plan, now_ms: i64, tz: i32, with_workouts: b
             days: &days,
             sessions: &sessions,
             states: &states,
-            levels: &strength::levels(&done_strength(&sessions, &states, &all, tz), today),
+            levels: &strength::levels(&done_strength(&sessions, &states, &all, tz), today, &gear),
+            gear: &gear,
             today,
             tired,
             enabled: wants_strength,
@@ -614,7 +615,7 @@ fn done_strength(sessions: &[PlannedSession], states: &[SessionState], all: &[Ac
             let done = DoneStrength {
                 date: Day::of_ms(a.start_time, tz),
                 legs: session.is_legs(),
-                exercises: exercises.iter().map(|e| e.exercise.clone()).collect(),
+                exercises: exercises.clone(),
                 feedback: s.feedback,
                 rpe: a.rpe,
             };
@@ -623,6 +624,21 @@ fn done_strength(sessions: &[PlannedSession], states: &[SessionState], all: &[Ac
         .collect();
     out.sort_by_key(|(at, _)| *at);
     out.into_iter().map(|(_, d)| d).collect()
+}
+
+/// Where the rider stands on every strength movement, with the equipment in the profile.
+fn strength_now(conn: &Connection, now_ms: i64, tz: i32) -> Result<Vec<strength::Movement>> {
+    let today = Day::of_ms(now_ms, tz);
+    let gear = env(conn)?.profile.gear();
+    let all = storage::list::<Activity>(conn)?;
+    let (sessions, states) = strength_sessions(conn, &all, today, tz)?;
+    let block = active_plan(conn)?.map_or(0, |p| strength::block(&p, today));
+    Ok(strength::overview(&strength::levels(&done_strength(&sessions, &states, &all, tz), today, &gear), &gear, block))
+}
+
+#[tauri::command]
+pub async fn strength_overview(app: AppHandle, tz_offset_min: i32) -> Result<Vec<strength::Movement>> {
+    blocking(app, move |db| strength_now(&db.conn(), storage::now_ms(), tz_offset_min)).await
 }
 
 /// Store a [`Replan`]; returns whether anything changed. `updatedAt` grows by 1 only, so

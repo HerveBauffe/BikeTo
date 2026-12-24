@@ -286,6 +286,9 @@
           {#snippet end()}<button disabled={busy} onclick={() => taskDone(t)}>Done</button>{/snippet}
         </InfoRow>
       {/each}
+      {#if data?.hasPlan && settings.loaded && settings.training.strength && !settings.training.equipment}
+        <InfoRow icon="scale" title="What can you train with?" sub="Weights, bands, a bar: strength sessions follow" onclick={() => go("strength")} />
+      {/if}
       {#if gateway.on}
         <InfoRow icon="controller" title="Buttons go to another app" sub={gateway.apps.length ? `Connected to ${appNames(gateway.apps)}` : `Waiting for it to connect to ${gateway.name}`} onclick={() => go("settings", false, "controller")}>
           {#snippet end()}<button disabled={gateway.busy} onclick={() => setGateway(false)}>Stop</button>{/snippet}

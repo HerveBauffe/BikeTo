@@ -23,6 +23,7 @@
   import Calendar from "./screens/Calendar.svelte";
   import Plan from "./screens/Plan.svelte";
   import PlanGrid from "./screens/PlanGrid.svelte";
+  import Strength from "./screens/Strength.svelte";
   import MyTime from "./screens/MyTime.svelte";
   import Gear from "./screens/Gear.svelte";
   import Bike from "./screens/Bike.svelte";
@@ -96,6 +97,7 @@
       {:else if router.screen === "plan"}<Plan />
       {:else if router.screen === "planGrid"}<PlanGrid />
       {:else if router.screen === "week"}<MyTime />
+      {:else if router.screen === "strength"}<Strength />
       {:else if router.screen === "gear"}<Gear />
       {:else if router.screen === "bike"}<Bike />
       {:else if router.screen === "component"}{#key gear.componentId}<Component />{/key}

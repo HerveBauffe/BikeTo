@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Levels, StrengthSession, build, duration_min};
+use super::{Equipment, Levels, StrengthSession, build, duration_min};
 use crate::activity::Activity;
 use crate::analytics::day::Day;
 use crate::plan::{Phase, Plan, PlannedSession, Role, SessionKind, SessionState, SessionStatus, last_day};
@@ -60,6 +60,7 @@ pub struct StrengthInput<'a> {
     /// ...and their states, in the same order.
     pub states: &'a [SessionState],
     pub levels: &'a Levels,
+    pub gear: &'a Equipment,
     pub today: Day,
     /// The rider is tired (D-34): no legs today.
     pub tired: bool,
@@ -291,12 +292,17 @@ fn blank(plan: &Plan, id: String) -> PlannedSession {
     }
 }
 
+/// The training block of `day`: the recovery weeks before its week.
+pub fn block(plan: &Plan, day: Day) -> usize {
+    let monday = day.week_start();
+    plan.weeks.iter().filter(|w| w.phase == Phase::Recovery && w.start < monday).count()
+}
+
 /// `s` as session `kind` with the exercises of the rider's present level on `day`.
 fn filled(input: &StrengthInput, kind: StrengthSession, day: Day, s: PlannedSession) -> PlannedSession {
-    let monday = day.week_start();
-    let block = input.plan.weeks.iter().filter(|w| w.phase == Phase::Recovery && w.start < monday).count();
+    let block = block(input.plan, day);
     let gentle = kind == StrengthSession::ShortLegs || (kind.is_legs() && input.levels.done_legs() < GENTLE_LEGS);
-    let exercises = build(kind, block, if gentle { 2 } else { 3 }, &|id| input.levels.of(id));
+    let exercises = build(kind, block, if gentle { 2 } else { 3 }, input.gear, &|id| input.levels.of(id));
     PlannedSession {
         title: kind.title().into(),
         duration_min: duration_min(&exercises),

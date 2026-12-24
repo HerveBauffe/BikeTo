@@ -14,7 +14,7 @@ export const TABS: Tab[] = [
 ];
 
 const PARENT: Partial<Record<Screen, Screen>> = {
-  calendar: "home", settings: "home", activity: "home", plan: "home", planGrid: "home", week: "home",
+  calendar: "home", settings: "home", activity: "home", plan: "home", planGrid: "home", week: "home", strength: "home",
   workout: "library", editor: "library", bike: "gear", component: "gear",
 };
 

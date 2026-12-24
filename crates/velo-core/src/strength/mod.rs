@@ -3,12 +3,16 @@
 
 use serde::{Deserialize, Serialize};
 
+mod gear;
 mod library;
+mod overview;
 mod place;
 mod progress;
 
-pub use library::{LADDERS, Ladder, LadderId, Slot, Step, at_level, build, duration_min, ladder_of, top_level};
-pub use place::{RideDay, StrengthInput, StrengthLayout, lay_out, ride_days};
+pub use gear::{Barbell, Equipment, Need};
+pub use library::{Dose, LADDERS, Ladder, LadderId, Slot, Step, build, doses, duration_min, ladder_of};
+pub use overview::{Movement, Rung, overview};
+pub use place::{RideDay, StrengthInput, StrengthLayout, block, lay_out, ride_days};
 pub use progress::{DoneStrength, Feedback, Levels, levels};
 
 /// Which session it is.
@@ -67,6 +71,9 @@ pub struct PlannedExercise {
     pub per_side: bool,
     /// Rest after each set (s).
     pub rest_s: u16,
+    /// The weight to use (g): the dumbbell or kettlebell, or the barbell with its plates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub load_g: Option<u32>,
 }
 
 #[cfg(test)]
