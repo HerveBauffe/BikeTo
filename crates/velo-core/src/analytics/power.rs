@@ -38,14 +38,15 @@ pub struct CpModel {
     pub r2: f64,
 }
 
-/// Best power per duration over the non-deleted activities started at or after
+/// Best power per duration over the non-deleted rides (a watch also measures running power,
+/// which is far higher and says nothing about the bike) started at or after
 /// `since_ms` (all when `None`), from their stored `analysis.power_bests`.
 /// Sorted by duration. On a tie the earlier ride keeps the point.
 pub fn power_curve(acts: &[Activity], since_ms: Option<i64>) -> Vec<CurvePoint> {
     let mut best: BTreeMap<u32, CurvePoint> = BTreeMap::new();
     for a in acts
         .iter()
-        .filter(|a| !a.deleted && since_ms.is_none_or(|s| a.start_time >= s))
+        .filter(|a| !a.deleted && a.sport.is_cycling() && since_ms.is_none_or(|s| a.start_time >= s))
     {
         let Some(an) = &a.analysis else { continue };
         for b in &an.power_bests {
@@ -143,7 +144,9 @@ mod tests {
         let c = with_bests("c", "2026-11-02", &[(60, 450.0)]); // tie: b is earlier
         let mut gone = with_bests("x", "2026-11-03", &[(5, 2000.0)]);
         gone.deleted = true;
-        let acts = [c, a, b, gone, act("none", d("2026-11-04"), Some(10.0), 60)];
+        let mut run = with_bests("run", "2026-11-03", &[(60, 700.0), (1200, 460.0)]);
+        run.sport = crate::activity::Sport::Running;
+        let acts = [c, a, b, gone, run, act("none", d("2026-11-04"), Some(10.0), 60)];
         let curve = power_curve(&acts, None);
         let got: Vec<_> = curve
             .iter()
