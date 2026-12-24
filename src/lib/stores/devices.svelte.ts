@@ -30,6 +30,8 @@ export const devices = $state({
   /** Last 3 s of power readings, for a smoothed display. */
   recentPower: [] as { at: number; w: number }[],
   battery: null as number | null,
+  /** The controller button pressed last (Settings › Controller finds it). */
+  pressed: null as { button: Button; at: number } | null,
   trainerLog: [] as { at: string; text: string }[],
 });
 
@@ -74,7 +76,10 @@ export function startDeviceListeners(onButton: (b: Button) => void): () => void 
       }
     }),
     dev.onHeartRate((d) => (devices.hr = { bpm: d.bpm, at: Date.now() })),
-    dev.onButton(onButton),
+    dev.onButton((b) => {
+      devices.pressed = { button: b, at: Date.now() };
+      onButton(b);
+    }),
     dev.onBattery((p) => (devices.battery = p)),
     dev.onControlReply((op, reply) => logTrainer(`control ${op} answered ${dev.replyText(reply)}`)),
     dev.onMachineStatus((text) => logTrainer(`trainer: ${text}`)),

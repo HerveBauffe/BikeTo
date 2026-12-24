@@ -61,7 +61,7 @@ If the app closes in the middle of a ride, you can continue it where it stopped.
 | Forward / back 1 min | Y / Z | Page Up / Page Down |
 | Shift, or 1 % harder / easier in ERG | Shift buttons | + / - |
 
-You can change the controller buttons in **Settings › Ride**. The controller only works while riding, not in the rest of the app.
+To change what a button does, open **Settings › Controller** and tap it, or press it on the controller. The controller only works while riding, not in the rest of the app.
 
 ## Training plan
 

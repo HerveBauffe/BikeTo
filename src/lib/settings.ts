@@ -154,24 +154,24 @@ export function speed(kmh: number | null | undefined, u: Units, digits = 1): str
 
 // ---- controller button remap (during a ride only, D-36) ----
 
-/** Zwift Ride buttons, in the order the remap table shows them. */
-export const BUTTONS: { button: Button; label: string; where: string }[] = [
-  { button: "up", label: "D-pad up", where: "left controller" },
-  { button: "down", label: "D-pad down", where: "left controller" },
-  { button: "left", label: "D-pad left", where: "left controller" },
-  { button: "right", label: "D-pad right", where: "left controller" },
-  { button: "shiftDown", label: "Shift down", where: "left shifters" },
-  { button: "onOff", label: "On/off", where: "left side button" },
-  { button: "a", label: "A", where: "right controller" },
-  { button: "b", label: "B", where: "right controller" },
-  { button: "y", label: "Y", where: "right controller" },
-  { button: "z", label: "Z", where: "right controller" },
-  { button: "shiftUp", label: "Shift up", where: "right shifters" },
-  { button: "powerUp", label: "Power-up", where: "right side button" },
+/** The controller's buttons, by the hand they are under. */
+export const BUTTONS: { button: Button; label: string; side: "left" | "right" }[] = [
+  { button: "shiftDown", label: "Shift down", side: "left" },
+  { button: "up", label: "D-pad up", side: "left" },
+  { button: "left", label: "D-pad left", side: "left" },
+  { button: "right", label: "D-pad right", side: "left" },
+  { button: "down", label: "D-pad down", side: "left" },
+  { button: "onOff", label: "On/off", side: "left" },
+  { button: "shiftUp", label: "Shift up", side: "right" },
+  { button: "y", label: "Y", side: "right" },
+  { button: "z", label: "Z", side: "right" },
+  { button: "a", label: "A", side: "right" },
+  { button: "b", label: "B", side: "right" },
+  { button: "powerUp", label: "Power-up", side: "right" },
 ];
 const BUTTON_IDS = new Set<string>(BUTTONS.map((b) => b.button));
 
-/** Actions offered per button, in cycling order (`null` = the button does nothing). */
+/** Actions offered per button (`null` = the button does nothing). */
 export const ACTIONS: { action: Action | null; label: string }[] = [
   { action: "playPause", label: "Play / pause" },
   { action: "menu", label: "Ride menu" },
@@ -194,13 +194,6 @@ export type ButtonTable = Partial<Record<Button, Action>>;
 export const actionLabel = (a: Action | null | undefined): string =>
   ACTIONS.find((x) => x.action === (a ?? null))?.label ?? String(a);
 
-/** Next (dir 1) or previous (dir −1) action in the list, wrapping around. */
-export function cycleAction(current: Action | null | undefined, dir: 1 | -1): Action | null {
-  const i = ACTIONS.findIndex((x) => x.action === (current ?? null));
-  const n = ACTIONS.length;
-  return ACTIONS[(((i < 0 ? 0 : i) + dir) % n + n) % n].action;
-}
-
 /** The table with one button changed (`null` unbinds it). */
 export function withBinding(table: ButtonTable, button: Button, action: Action | null): ButtonTable {
   const next = { ...table };
@@ -213,20 +206,13 @@ export function withBinding(table: ButtonTable, button: Button, action: Action |
 export const missingRequired = (table: ButtonTable): Action[] =>
   REQUIRED.filter((a) => !Object.values(table).includes(a));
 
-/** Buttons whose action differs between two tables (unbound = no action). */
-export const changedButtons = (saved: ButtonTable, draft: ButtonTable): Button[] =>
-  BUTTONS.map((b) => b.button).filter((b) => (saved[b] ?? null) !== (draft[b] ?? null));
+/** Why a remap can't be saved, as a sentence for the UI, or null when it can. */
+export const remapProblem = (table: ButtonTable): string | null =>
+  missingRequired(table).length ? "This is the only button that opens the ride menu. Give the menu to another button first." : null;
 
-/** Number of pending button changes. */
-export const pendingCount = (saved: ButtonTable, draft: ButtonTable): number => changedButtons(saved, draft).length;
-
-/** Why a remap would leave the ride menu unreachable, as a sentence for the UI, or null when it is usable. */
-export function remapProblem(draft: ButtonTable): string | null {
-  const missing = missingRequired(draft);
-  return missing.length
-    ? `The controller would not be usable during a ride: no button for “${missing.map((a) => actionLabel(a)).join("”, “")}”.`
-    : null;
-}
+/** A Zwift Click (the first one) only has + and −. */
+export const buttonsOf = (controller: string): typeof BUTTONS =>
+  /click(?!.*v2)/i.test(controller) ? BUTTONS.filter((b) => b.button === "shiftUp" || b.button === "shiftDown") : BUTTONS;
 
 const sameTable = (a: ButtonTable, b: ButtonTable) => {
   const ka = Object.keys(a).filter((k) => a[k as Button]);

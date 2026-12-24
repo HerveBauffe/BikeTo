@@ -1,12 +1,11 @@
 <script lang="ts">
   // Settings: the sections on the left, the chosen one on the right. You (FTP with its power zones, weight,
   // birth year, heart rate with the draggable HR zone bar, threshold history), Devices (pairing), Training
-  // profile (D-32), Goals, Ride (with the controller remap), Connections (Garmin, WebDAV sync) and More.
+  // profile (D-32), Goals, Ride, Controller (its buttons), Connections (Garmin, WebDAV sync) and More.
   // Everything saves on change; the thresholds and the zones wait for Save. The controller is not used here (D-36).
   import { onMount, tick } from "svelte";
   import { getVersion } from "@tauri-apps/api/app";
   import { commitNumber } from "../lib/rider";
-  import Dialog from "../lib/Dialog.svelte";
   import HrZoneBar from "../lib/HrZoneBar.svelte";
   import ZoneBar from "../lib/ZoneBar.svelte";
   import InfoTip from "../lib/InfoTip.svelte";
@@ -22,7 +21,7 @@
   import { dayOf } from "../lib/analytics";
   import Toggle from "../lib/Toggle.svelte";
   import Segmented from "../lib/Segmented.svelte";
-  import ButtonMap from "../lib/ButtonMap.svelte";
+  import ControllerSettings from "../lib/ControllerSettings.svelte";
   import TrainingFields from "../lib/TrainingFields.svelte";
   import { profileHeadline } from "../lib/training";
   import {
@@ -35,28 +34,25 @@
     statusLine as davStatusLine, syncConfigure, syncDeviceNameSet, syncDisconnect, syncLine as davSyncLine,
   } from "../lib/sync";
   import { refreshSync, setSyncStatus, sync, syncAll } from "../lib/stores/sync.svelte";
-  import { backTo, router, setLeaveGuard } from "../lib/stores/router.svelte";
+  import { backTo, router } from "../lib/stores/router.svelte";
   import { SWEET_SPOT } from "../lib/chart";
   import {
-    settings, saveRider, refreshRider, savePreferences, saveButtonTable, saveTheme, saveTraining, saveGoals, initSettings,
+    settings, saveRider, refreshRider, savePreferences, saveTheme, saveTraining, saveGoals, initSettings,
   } from "../lib/stores/settings.svelte";
   import { refreshLibrary } from "../lib/stores/library.svelte";
   import { refreshGear } from "../lib/stores/gear.svelte";
   import { kmFrom, kmIn } from "../lib/dashboardView";
   import {
-    powerZones, storageInfo, wPerKg, defaultTable, distanceUnit, pendingCount, remapProblem, withBinding,
+    powerZones, storageInfo, wPerKg, distanceUnit,
     type Difficulty, type Preferences, type StorageInfo, type Units,
   } from "../lib/settings";
-  import type { Action } from "../lib/input";
-  import type { Button } from "../lib/devices";
-  import type { ButtonTable } from "../lib/settings";
 
   const thisYear = new Date().getFullYear();
   /** A section or card to open: "garmin", "sync" (Today's sign-in notice), "devices" (Today's "Connect devices"), "goals"… */
   const toSection = router.anchor;
-  type Section = "you" | "devices" | "training" | "goals" | "ride" | "connections" | "more";
+  type Section = "you" | "devices" | "training" | "goals" | "ride" | "controller" | "connections" | "more";
   const NAMES: Record<Section, string> = {
-    you: "You", devices: "Devices", training: "Training", goals: "Goals", ride: "Ride", connections: "Connections", more: "More",
+    you: "You", devices: "Devices", training: "Training", goals: "Goals", ride: "Ride", controller: "Controller", connections: "Connections", more: "More",
   };
   const sectionOf = (a: string | null): Section =>
     a === "garmin" || a === "sync" ? "connections" : a && a in NAMES ? (a as Section) : "you";
@@ -91,7 +87,6 @@
     goalsFromStore();
     softRpm = settings.prefs.softStartRpm;
     step = settings.prefs.intensityStepPct;
-    drafts = { ...settings.buttons };
   });
 
   let status = $state<{ text: string; bad?: boolean } | null>(null);
@@ -359,78 +354,7 @@
   const powerBounds = $derived(zones.slice(0, -1).map((z) => z.hi ?? 0));
   const powerDomain = $derived({ lo: Math.round((powerBounds[0] ?? 0) * 0.55), hi: Math.round((powerBounds.at(-1) || 1) * 1.2) });
 
-  // Controller buttons during a ride (D-36): collapsed by default, a draft saved in one go.
-  // A draft that would leave the ride menu unreachable is refused and kept for fixing.
-  let mapOpen = $state(false);
   let historyOpen = $state(false);
-  let drafts = $state<ButtonTable>({ ...settings.buttons });
-  let remapError = $state<string | null>(null);
-  const pending = $derived(pendingCount(settings.buttons, drafts));
-  /** Buttons that differ from the defaults, shown on the collapsed row. */
-  const fromDefault = $derived(pendingCount(defaultTable(), drafts));
-  const draftIsDefault = $derived(fromDefault === 0);
-  const mapSummary = $derived(
-    pending ? `${pending} unsaved change${pending > 1 ? "s" : ""}` : fromDefault ? `${fromDefault} change${fromDefault > 1 ? "s" : ""} from default` : "Default buttons",
-  );
-
-  function setDraft(b: Button, a: Action | null) {
-    drafts = withBinding(drafts, b, a);
-    remapError = null;
-  }
-  function resetDraft() {
-    drafts = defaultTable();
-    remapError = null;
-  }
-  function discardDraft() {
-    drafts = { ...settings.buttons };
-    remapError = null;
-  }
-  async function saveDraft(): Promise<boolean> {
-    const problem = remapProblem(drafts);
-    if (problem) {
-      remapError = problem;
-      mapOpen = true;
-      return false;
-    }
-    try {
-      await saveButtonTable(drafts);
-      drafts = { ...settings.buttons };
-      remapError = null;
-      flash("Buttons saved");
-      return true;
-    } catch (e) {
-      remapError = `Not saved: ${e instanceof Error ? e.message : e}`;
-      mapOpen = true;
-      return false;
-    }
-  }
-
-  // Leaving Settings with unsaved button changes asks first (Escape = keep editing).
-  let leaving = $state<(() => void) | null>(null);
-  function askLeave(proceed: () => void) {
-    leaving = proceed;
-  }
-  function closeLeave() {
-    leaving = null;
-  }
-  function stay() {
-    closeLeave();
-    section = "ride";
-    mapOpen = true;
-  }
-  function leaveDiscarding() {
-    const go = leaving;
-    discardDraft();
-    closeLeave();
-    go?.();
-  }
-  async function leaveSaving() {
-    const go = leaving;
-    if (await saveDraft()) {
-      closeLeave();
-      go?.();
-    } else stay();
-  }
 
   function setTheme(t: "dark" | "light") {
     settings.theme = t;
@@ -637,15 +561,9 @@
       step = settings.prefs.intensityStepPct;
       now = Date.now();
     });
-    const removeGuard = setLeaveGuard((proceed) => {
-      if (pendingCount(settings.buttons, drafts) === 0) return false;
-      askLeave(proceed);
-      return true;
-    });
     getVersion().then((v) => (version = v)).catch(() => {});
     storageInfo().then((i) => (info = i)).catch(() => {});
     return () => {
-      removeGuard();
       clearInterval(clock);
       offSynced();
       clearTimeout(statusTimer);
@@ -664,7 +582,8 @@
     { id: "devices", icon: "bluetooth", sub: "Trainer, controller, heart rate" },
     { id: "training", icon: "calendar", sub: profileHeadline(settings.training) },
     { id: "goals", icon: "goal", sub: goalText ? `${goalText} a week` : "None set" },
-    { id: "ride", icon: "play", sub: pending ? "Button changes not saved yet" : "Start, pause, controller buttons", warn: pending > 0 },
+    { id: "ride", icon: "play", sub: "Start, pause, sounds, units" },
+    { id: "controller", icon: "controller", sub: "What each button does" },
     {
       id: "connections", icon: "link", warn: !!gs?.authExpired || !!ss?.authFailed,
       sub: gs?.authExpired ? "Garmin asks you to sign in" : ss?.authFailed ? "Sync sign-in failed" : "Garmin and WebDAV",
@@ -828,20 +747,11 @@
         <span class="name">Distance units</span>
         <Segmented label="Distance units" options={UNITS} value={settings.prefs.units} onchange={(v) => saving(() => savePreferences({ units: v }))} />
       </div>
-      <div class="remap">
-        <Disclosure title="Controller buttons during a ride" summary={mapSummary} bind:open={mapOpen} id="remap">
-          <p class="hint muted">The controller works on the ride screen only. Choose what each button does there; change as many as you like, then save.</p>
-          <ButtonMap table={drafts} saved={settings.buttons} onchange={setDraft} />
-          {#if remapError}<p class="remap-err" role="alert">{remapError} Your changes are kept: fix them, or Discard.</p>{/if}
-          <div class="actions">
-            <span class="muted small">{pending ? "The controller keeps the saved buttons until you save." : "• keeps the controller usable: a save is refused if the ride menu has no button."}</span>
-            <button disabled={draftIsDefault} onclick={resetDraft}>Reset to defaults</button>
-            <button disabled={!pending} onclick={discardDraft}>Discard</button>
-            <button class="primary" disabled={!pending} onclick={saveDraft}>Save changes</button>
-          </div>
-        </Disclosure>
-      </div>
     </div>
+  </section>
+  {:else if section === "controller"}
+  <section id="controller">
+    <div class="card"><ControllerSettings onflash={flash} /></div>
   </section>
   {:else if section === "connections"}
   <section id="connections">
@@ -1042,13 +952,6 @@
   </div>
 </div>
 
-{#if leaving}
-  <Dialog title="Save your button changes?" keep="Keep editing" confirm="Save and leave" onclose={stay} onconfirm={leaveSaving}>
-    <p>{pending} button change{pending > 1 ? "s are" : " is"} not saved yet.</p>
-    <button class="discard" onclick={leaveDiscarding}>Discard changes</button>
-  </Dialog>
-{/if}
-
 <style>
   .top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
   .top h1 { margin: 0; }
@@ -1122,7 +1025,6 @@
   .sprogress { position: relative; height: 0.4rem; margin: 0.5rem 0.25rem 1.3rem; border-radius: 999px; background: var(--high); }
   .sprogress i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--primary); transition: width 0.3s; }
   .sprogress small { position: absolute; right: 0; top: 0.55rem; font-size: 0.75rem; }
-  .discard { min-height: 48px; padding: 0; background: transparent; color: var(--bad); font-weight: 600; }
   @media (max-width: 1000px) {
     .cols { grid-template-columns: minmax(0, 1fr); gap: 16px; }
     nav { position: static; min-width: 0; }

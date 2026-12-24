@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ACTIONS, BUTTONS, DEFAULT_PREFERENCES, cycleAction, defaultTable, distance, isDefaultTable,
-  missingRequired, powerZones, pendingCount, changedButtons, remapProblem, resolveBindings, speed, toStored, withBinding, wPerKg,
+  ACTIONS, BUTTONS, DEFAULT_PREFERENCES, defaultTable, distance, isDefaultTable,
+  missingRequired, powerZones, buttonsOf, remapProblem, resolveBindings, speed, toStored, withBinding, wPerKg,
 } from "./settings";
 import { ZONES } from "./chart";
 import { DEFAULT_BUTTON_BINDINGS, RIDE_COMMANDS, intensityStep, setIntensityStep, _resetLayers } from "./input";
@@ -46,13 +46,6 @@ describe("button remap", () => {
     for (const a of Object.values(DEFAULT_BUTTON_BINDINGS)) expect(offered).toContain(a);
   });
 
-  it("cycles through the actions, wrapping, including Nothing", () => {
-    expect(cycleAction("playPause", 1)).toBe("menu");
-    expect(cycleAction("playPause", -1)).toBeNull();
-    expect(cycleAction(null, 1)).toBe("playPause");
-    expect(cycleAction(undefined, -1)).toBe("shiftDown");
-  });
-
   it("binds, unbinds and guards the required action", () => {
     const t = withBinding(DEFAULT_BUTTON_BINDINGS, "z", "menu");
     expect(t.z).toBe("menu");
@@ -95,26 +88,16 @@ describe("intensity step", () => {
   });
 });
 
-describe("batch button remap", () => {
-  it("counts pending changes", () => {
-    const saved = defaultTable();
-    let draft = defaultTable();
-    expect(pendingCount(saved, draft)).toBe(0);
-    draft = withBinding(draft, "y", "playPause");
-    expect(changedButtons(saved, draft)).toEqual(["y"]);
-    expect(pendingCount(saved, draft)).toBe(1);
-  });
-
-  it("accepts the defaults and several valid changes at once", () => {
+describe("a remap that can be saved", () => {
+  it("accepts the defaults and a menu on another button", () => {
     expect(remapProblem(defaultTable())).toBeNull();
-    // swap two buttons: each step alone could be refused, together they are fine
-    const t = withBinding(withBinding(defaultTable(), "b", "playPause"), "a", "menu");
-    expect(remapProblem(t)).toBeNull();
+    expect(remapProblem(withBinding(withBinding(defaultTable(), "a", "menu"), "b", "playPause"))).toBeNull();
   });
-
-  it("refuses a remap without the ride menu", () => {
-    const msg = remapProblem(withBinding(defaultTable(), "b", null))!;
-    expect(msg).toContain("during a ride");
-    expect(msg).toContain("“Ride menu”");
+  it("refuses one without the ride menu", () => {
+    expect(remapProblem(withBinding(defaultTable(), "b", null))).toContain("ride menu");
+  });
+  it("shows a Zwift Click its two buttons, any other controller all", () => {
+    expect(buttonsOf("Zwift Click").map((b) => b.button)).toEqual(["shiftDown", "shiftUp"]);
+    for (const name of ["Zwift Click v2", "Zwift Ride (L)", ""]) expect(buttonsOf(name)).toHaveLength(12);
   });
 });
