@@ -14,7 +14,7 @@
   import { onGarminSynced } from "../lib/stores/garmin.svelte";
   import { dashboard, type Dashboard, type Metric } from "../lib/analytics";
   import {
-    KEY_BESTS, POLAR_MODELS, RANGES, SEILER, TODAY, clampWindow, dateOfMs, durationLabel, sliceWindow, type FitWindow,
+    KEY_BESTS, POLAR_MODELS, SEILER, dateOfMs, daysIn, durationLabel, homeWindow, withProjection, type FitWindow,
     goalView, pctLabel, shares, signed, vsRange,
   } from "../lib/dashboardView";
   import { go } from "../lib/stores/router.svelte";
@@ -32,8 +32,8 @@
   import Stats from "./Stats.svelte";
 
   let view = $state<"load" | "stats" | "curve">("load");
-  /** The fitness chart's days: the range picked, ending today unless the rider went back (D-59). */
-  let fitView = $state<FitWindow>({ end: TODAY, length: 42 });
+  /** The fitness chart's days once the rider moved or zoomed; null = six weeks around today (D-59). */
+  let fitView = $state.raw<FitWindow | null>(null);
   let dash = $state.raw<Dashboard | null>(last);
   let loading = $state(false);
   let error = $state<string | null>(null);
@@ -56,16 +56,11 @@
 
   /** Activities without load among the days of the fitness chart. */
   const missing = $derived.by(() => {
-    const shown = sliceWindow(dash?.fitness ?? [], fitView);
-    if (!shown.length) return 0;
-    const [from, to] = [shown[0].date, shown[shown.length - 1].date];
+    const { series, actual } = withProjection(dash?.fitness ?? [], dash?.projection);
+    if (!series.length) return 0;
+    const [from, to] = daysIn(fitView ?? homeWindow(actual, series.length)).map((i) => series[Math.min(i, series.length - 1)].date);
     return (dash?.missingDays ?? []).filter((d) => d >= from && d <= to).length;
   });
-
-  function setView(w: FitWindow) {
-    const total = dash?.fitness.length ?? 0;
-    fitView = { end: w.end >= total - 1 ? TODAY : w.end, length: fitView.length };
-  }
 
   const formInsight = $derived(dash?.insights.find((i) => i.metric === "form") ?? null);
   const formPos = $derived(formInsight && gaugePos(formInsight));
@@ -79,11 +74,11 @@
     loading = true;
     try {
       const fresh = await dashboard(ALL_DAYS);
-      if (dash && fitView.end !== TODAY) {
-        // an import can add years before: stay on the same day
-        const day = dash.fitness[clampWindow(fitView, dash.fitness.length).end]?.date;
-        const end = fresh.fitness.findIndex((f) => f.date === day);
-        fitView = { ...fitView, end: end < 0 ? TODAY : end };
+      if (dash?.fitness.length && fitView) {
+        // an import can add years before: stay on the same days
+        const first = dash.fitness[0].date;
+        const added = fresh.fitness.findIndex((f) => f.date === first);
+        fitView = added < 0 ? null : { ...fitView, end: fitView.end + added };
       }
       last = dash = fresh;
       error = null;
@@ -92,9 +87,6 @@
     }
     loading = false;
   }
-
-  /** Another range keeps the window's last day. */
-  const setRange = (length: number) => (fitView = { ...fitView, length });
 
   onMount(() => {
     // A Garmin sync may import activities or change the weight.
@@ -175,11 +167,8 @@
     <div class="grid">
       {#if !empty}
         <section class="card" aria-label="Fitness chart">
-          <div class="card-head">
-            <h2>Fitness, fatigue and form</h2>
-            <Segmented label="Chart range" options={RANGES} value={fitView.length} onchange={setRange} />
-          </div>
-          <FitnessChart fitness={dash.fitness} projection={dash.projection} view={fitView} onview={setView} />
+          <h2>Fitness, fatigue and form</h2>
+          <FitnessChart fitness={dash.fitness} projection={dash.projection} view={fitView} onview={(w) => (fitView = w)} />
         </section>
         <section class="card" aria-label="Weekly load">
           <h2>Weekly load</h2>

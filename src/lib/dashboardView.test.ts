@@ -3,7 +3,7 @@ import {
   SEILER, curveTicks, curveTickLabel, dateTicks, domain, downsample,
   durationLabel, goalView, hasValues, hoursLabel, kmFrom, kmIn, linePath, linear, logScale,
   longDate, nearestIndex, nearestOf, niceStep, niceTicks, pctLabel, pickBests, rolling, shares, shortDate, signed, smoothingS, vsRange, withProjection,
-  clampWindow, datedLabel, panWindow, sliceWindow, spanLabel, TODAY,
+  datedLabel, daysIn, homeWindow, panWindow, spanLabel, zoomWindow,
 } from "./dashboardView";
 import { shiftDay } from "./analytics";
 import { stepIndex } from "./scrub";
@@ -201,30 +201,40 @@ describe("projection", () => {
 });
 
 describe("fitness window", () => {
-  const days = Array.from({ length: 100 }, (_, i) => i);
+  it("opens on six weeks, with the plan's days in the last quarter", () => {
+    expect(homeWindow(100, 142)).toEqual({ end: 109, length: 42 });
+    expect(homeWindow(100, 100)).toEqual({ end: 99, length: 42 });
+    expect(homeWindow(5, 5)).toEqual({ end: 4, length: 5 });
+  });
   it("pans within the series", () => {
     expect(panWindow({ end: 99, length: 42 }, -200, 100)).toEqual({ end: 41, length: 42 });
     expect(panWindow({ end: 50, length: 42 }, 100, 100)).toEqual({ end: 99, length: 42 });
-    expect(panWindow({ end: 99, length: 42 }, -10, 100)).toEqual({ end: 89, length: 42 });
+    expect(panWindow({ end: 99, length: 42 }, -10.5, 100)).toEqual({ end: 88.5, length: 42 });
   });
-  it("length 0 is everything", () => {
-    expect(clampWindow({ end: 99, length: 0 }, 100)).toEqual({ end: 99, length: 100 });
-    expect(clampWindow({ end: 10, length: 0 }, 100)).toEqual({ end: 99, length: 100 });
-    expect(sliceWindow(days, { end: 10, length: 0 })).toEqual(days);
+  it("zooms around the day under the fingers", () => {
+    const from = { end: 200, length: 40 };
+    const day = (w: { end: number; length: number }, at: number) => w.end - (1 - at) * (w.length - 1);
+    for (const at of [0, 0.3, 1]) {
+      const w = zoomWindow(from, 2, at, 1000);
+      expect(w.length).toBe(80);
+      expect(Math.abs(day(w, at) - day(from, at))).toBeLessThan(1e-9);
+    }
   });
-  it("slices the window", () => {
-    const s = sliceWindow(days, { end: 41, length: 42 });
-    expect([s.length, s[0], s[41]]).toEqual([42, 0, 41]);
-    expect(sliceWindow(days, { end: TODAY, length: 7 })).toEqual([93, 94, 95, 96, 97, 98, 99]);
+  it("zooms between two weeks and everything", () => {
+    expect(zoomWindow({ end: 99, length: 42 }, 0.01, 0.5, 100).length).toBe(14);
+    expect(zoomWindow({ end: 60, length: 42 }, 50, 0.5, 100)).toEqual({ end: 99, length: 100 });
   });
-  it("a longer range keeps the end, unless it would start before the series", () => {
-    expect(clampWindow({ end: 80, length: 42 }, 100)).toEqual({ end: 80, length: 42 });
-    expect(clampWindow({ end: 80, length: 60 }, 100)).toEqual({ end: 80, length: 60 });
-    expect(clampWindow({ end: 50, length: 91 }, 100)).toEqual({ end: 90, length: 91 });
+  it("knows the whole days in view", () => {
+    expect(daysIn({ end: 99, length: 42 })).toEqual([58, 99]);
+    expect(daysIn({ end: 88.5, length: 42 })).toEqual([48, 88]);
   });
-  it("a short or empty series is shown whole", () => {
-    expect(sliceWindow([1, 2, 3], { end: TODAY, length: 42 })).toEqual([1, 2, 3]);
-    expect(sliceWindow([], { end: TODAY, length: 42 })).toEqual([]);
+  it("keeps its ticks while it slides", () => {
+    const all = Array.from({ length: 200 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+    const labels = (from: number, n: number) => dateTicks(all.slice(from, from + n), 4).map((t) => t.label);
+    for (const n of [42, 100]) {
+      const [a, b] = [labels(20, n), labels(23, n)];
+      expect(a.filter((l) => b.includes(l)).length).toBeGreaterThanOrEqual(Math.min(a.length, b.length) - 1);
+    }
   });
   it("dates a day of another year", () => {
     expect(datedLabel("2026-12-08", "2026-12-09")).toBe("Tue 8 Dec");

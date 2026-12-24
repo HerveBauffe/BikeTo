@@ -170,24 +170,27 @@ export interface Tick { index: number; label: string }
 
 /**
  * Date ticks along a daily series: years ("2025") over 800 days, month starts ("Nov") over 70, else Mondays ("16 Nov").
- * Keeps every k-th so that at most `max` remain.
+ * At most about `max`, picked by the calendar, so a window sliding over the days keeps its ticks.
  */
 export function dateTicks(days: Day[], max = 8): Tick[] {
-  const yearly = days.length > 800;
-  const monthly = days.length > 70;
-  let ticks: Tick[] = [];
+  const n = days.length;
+  const every = (step: number) => Math.max(1, Math.ceil(n / step / max));
+  const yearly = n > 800;
+  const monthly = n > 70;
+  // months in twelfths of a year, so January is always one
+  const k = yearly ? every(365) : monthly ? ([1, 2, 3, 4, 6].find((m) => m >= every(30)) ?? 12) : every(7);
+  const ticks: Tick[] = [];
   days.forEach((d, index) => {
     const [y, m, dd] = parts(d);
     if (yearly) {
-      if (m === 1 && dd === 1) ticks.push({ index, label: String(y) });
-    } else if (monthly ? dd === 1 : weekday(d) === 1) ticks.push({ index, label: monthly ? MONTHS[m - 1] : shortDate(d) });
+      if (m === 1 && dd === 1 && y % k === 0) ticks.push({ index, label: String(y) });
+    } else if (monthly) {
+      if (dd === 1 && (m - 1) % k === 0) ticks.push({ index, label: MONTHS[m - 1] });
+    } else if (weekday(d) === 1 && Math.floor(Date.UTC(y, m - 1, dd) / WEEK_MS) % k === 0) ticks.push({ index, label: shortDate(d) });
   });
-  if (ticks.length > max) {
-    const k = Math.ceil(ticks.length / max);
-    ticks = ticks.filter((_, i) => i % k === 0);
-  }
   return ticks;
 }
+const WEEK_MS = 7 * 86_400_000;
 
 // ---- durations ----
 
@@ -296,39 +299,37 @@ export function goalView(g: GoalProgress, u: Units): GoalView {
   }
 }
 
-// ---- dashboard ranges ----
-
-export const RANGES = [
-  { value: 42, label: "6 weeks" },
-  { value: 91, label: "3 months" },
-  { value: 365, label: "1 year" },
-  { value: 0, label: "All" },
-];
-
 // ---- fitness chart window (D-59) ----
 
-/** The days shown: `end` = index of the last one, `length` = how many (0 = all). */
+/** The days shown, in indexes of the series: `end` = the right edge, `length` = how many. Fractions slide smoothly. */
 export interface FitWindow { end: number; length: number }
 
-/** An `end` that stays on the last day, however long the series gets. */
-export const TODAY = Number.MAX_SAFE_INTEGER;
+/** Six weeks. */
+export const FIT_DAYS = 42;
+const MIN_FIT_DAYS = 14;
 
-/** The window moved inside a series of `total` days, with the length really shown. */
+/** The window kept inside a series of `total` days. */
 export function clampWindow(w: FitWindow, total: number): FitWindow {
-  const length = w.length > 0 ? Math.min(w.length, total) : total;
+  const length = Math.min(total, Math.max(MIN_FIT_DAYS, w.length));
   return { end: Math.max(length - 1, Math.min(total - 1, w.end)), length };
 }
 
+/** Six weeks around today, the `actual`-th day: the plan's days ahead take up to a quarter. */
+export const homeWindow = (actual: number, total: number): FitWindow =>
+  clampWindow({ end: actual - 1 + Math.floor(FIT_DAYS / 4), length: FIT_DAYS }, total);
+
 /** Moved by `days` (negative = back in time). */
-export function panWindow(w: FitWindow, days: number, total: number): FitWindow {
-  const c = clampWindow(w, total);
-  return clampWindow({ end: c.end + days, length: c.length }, total);
+export const panWindow = (w: FitWindow, days: number, total: number): FitWindow =>
+  clampWindow({ end: w.end + days, length: w.length }, total);
+
+/** `scale` times as many days; the day at `at` (0 = left edge, 1 = right) stays where it is. */
+export function zoomWindow(w: FitWindow, scale: number, at: number, total: number): FitWindow {
+  const { length } = clampWindow({ ...w, length: w.length * scale }, total);
+  return clampWindow({ end: w.end + (1 - at) * (length - w.length), length }, total);
 }
 
-export function sliceWindow<T>(series: T[], w: FitWindow): T[] {
-  const { end, length } = clampWindow(w, series.length);
-  return series.slice(end - length + 1, end + 1);
-}
+/** First and last whole days in view. */
+export const daysIn = (w: FitWindow): [number, number] => [Math.max(0, Math.ceil(w.end - w.length + 1)), Math.floor(w.end)];
 
 /** "Mar 2021 – Jun 2021", or "Jun 2021" within a month. */
 export function spanLabel(from: Day, to: Day): string {
