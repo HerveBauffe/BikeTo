@@ -18,6 +18,8 @@
   import { sessionProfile, type SessionProfile } from "../lib/sessionProfile";
   import { isStrength } from "../lib/strength";
   import { openActivity } from "../lib/stores/activities.svelte";
+  import { appNames } from "../lib/gateway";
+  import { gateway, setGateway } from "../lib/stores/gateway.svelte";
   import { devices } from "../lib/stores/devices.svelte";
   import { garmin, onGarminSynced } from "../lib/stores/garmin.svelte";
   import { gear, refreshGear } from "../lib/stores/gear.svelte";
@@ -284,6 +286,11 @@
           {#snippet end()}<button disabled={busy} onclick={() => taskDone(t)}>Done</button>{/snippet}
         </InfoRow>
       {/each}
+      {#if gateway.on}
+        <InfoRow icon="controller" title="Buttons go to another app" sub={gateway.apps.length ? `Connected to ${appNames(gateway.apps)}` : `Waiting for it to connect to ${gateway.name}`} onclick={() => go("settings", false, "controller")}>
+          {#snippet end()}<button disabled={gateway.busy} onclick={() => setGateway(false)}>Stop</button>{/snippet}
+        </InfoRow>
+      {/if}
       <InfoRow icon="trainer" title={devices.trainer.connected ? "Trainer connected" : "No trainer connected"}
         sub={linked || "Connect devices"} onclick={() => go("settings", false, "devices")} />
     </div>

@@ -373,6 +373,9 @@ fn on_disconnect(app: &AppHandle, kind: Kind, epoch: u64, conn: u64, name: Strin
             slot.live = None;
             slot.want.as_ref().is_some_and(|w| w.epoch == epoch)
         };
+        if kind == Kind::Controller {
+            crate::gateway::held(&app, zwift::Buttons::default());
+        }
         if !reconnect {
             return;
         }
@@ -646,7 +649,8 @@ async fn setup_controller(app: &AppHandle, h: &'static Handler, address: &str, c
         if let Some(percent) = zwift::battery(&v) {
             let _ = button_app.emit("controller:battery", serde_json::json!({ "percent": percent }));
         }
-        let pressed = presses.lock().map(|mut p| p.feed(&v)).unwrap_or_default();
+        let (pressed, held) = presses.lock().map(|mut p| (p.feed(&v), p.held())).unwrap_or_default();
+        crate::gateway::held(&button_app, held);
         for button in pressed.iter() {
             let _ = button_app.emit("controller:button", serde_json::json!({ "button": button }));
         }
@@ -817,8 +821,29 @@ pub async fn device_disconnect(app: AppHandle, devices: State<'_, Devices>, kind
     if kind == Kind::HeartRate {
         lock(&devices.latest_hr).take();
     }
+    if kind == Kind::Controller {
+        crate::gateway::held(&app, zwift::Buttons::default());
+    }
     status(&app, kind, LinkState::Disconnected, &name, "", false);
     Ok(())
+}
+
+/// Let another app have this device: disconnect it and return what [`give_back`] needs.
+pub async fn lend(app: &AppHandle, kind: Kind) -> Option<Remembered> {
+    let devices = app.state::<Devices>();
+    let r = devices.slots()[kind.index()].want.as_ref().map(|w| Remembered { kind, address: w.address.clone(), name: w.name.clone() })?;
+    devices.unwant(kind, None);
+    devices.drop_link(kind).await;
+    if kind == Kind::HeartRate {
+        lock(&devices.latest_hr).take();
+    }
+    status(app, kind, LinkState::Disconnected, &r.name, "", false);
+    Some(r)
+}
+
+/// Reconnect devices lent to another app, unless the rider connected another one meanwhile.
+pub fn give_back(app: &AppHandle, lent: Vec<Remembered>) {
+    devices_restore(app.clone(), app.state(), lent);
 }
 
 #[cfg(test)]

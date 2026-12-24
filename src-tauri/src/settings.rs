@@ -139,9 +139,10 @@ pub struct Controls {
 }
 
 impl Controls {
-    /// Keep only the `ride` table (drops the retired `nav` one and anything unknown).
+    /// Keep the `ride` table and the `app` one (the gateway, D-67); drops the retired `nav` one
+    /// and anything unknown.
     fn normalized(mut self) -> Self {
-        self.buttons.retain(|ctx, _| ctx == "ride");
+        self.buttons.retain(|ctx, _| ctx == "ride" || ctx == "app");
         self
     }
 
@@ -450,7 +451,7 @@ pub fn preferences_set(rides: State<'_, Rides>, db: State<'_, Db>, preferences: 
     Ok(p)
 }
 
-/// Store the ride button remap (an empty map = defaults); other tables (the retired `nav`) are dropped.
+/// Store the button tables, during a ride and for another app (a missing one = defaults).
 #[tauri::command]
 pub fn controls_set(db: State<'_, Db>, buttons: BTreeMap<String, BTreeMap<String, String>>) -> Result<Controls, String> {
     let conn = db.conn();
@@ -549,6 +550,12 @@ mod tests {
         let loaded = all(&c).unwrap().controls.unwrap();
         assert_eq!(loaded.buttons.keys().collect::<Vec<_>>(), vec!["ride"]);
         assert_eq!(loaded.buttons["ride"]["a"], "menu");
+        // the gateway's own table stays, and needs no menu
+        let mut both = ride_buttons("a", "menu");
+        both.insert("app".into(), BTreeMap::from([("a".to_string(), "select".to_string())]));
+        let c2 = Controls { updated_at: 4, buttons: both }.normalized();
+        assert_eq!(c2.buttons.len(), 2);
+        assert!(c2.validate().is_ok());
         // the next write keeps only the ride table and refuses a ride table without `menu`
         assert!(old.clone().normalized().validate().is_ok());
         let bad = Controls { updated_at: 4, buttons: ride_buttons("a", "playPause") };

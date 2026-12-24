@@ -26,6 +26,10 @@ This project includes code adapted from:
   Used in: crates/velo-core/src/plan (key-day scoring and week-fitting ideas
            from velo-block-planner.js; our own numbers)
 
+- qdomyos-zwift — https://github.com/cagnulein/qdomyos-zwift
+  Copyright (c) Roberto Viola — GPL-3.0
+  Used in: crates/velo-ble/src/dircon.rs (message format of Wahoo's Direct Connect)
+
 - tauri-plugin-blec 0.20.0 — https://github.com/MnlPhlp/tauri-plugin-blec
   MIT OR Apache-2.0 — vendored with a patch in vendor/tauri-plugin-blec (see vendor/README.md;
   licenses in LICENSE_MIT and LICENSE_APACHE there)
@@ -35,3 +39,4 @@ This project includes code adapted from:
   Used in: src/assets/fonts
 
 The interface's look is inspired by Kalimory (https://github.com/WildeBeast2521/kalimory); no code of it is included.
+The gateway follows the OpenBikeControl protocol (https://github.com/OpenBikeControl/openbikecontrol-protocol, MIT).

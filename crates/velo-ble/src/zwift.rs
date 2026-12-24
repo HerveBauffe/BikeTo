@@ -16,7 +16,7 @@
 //! Only the LEFT Zwift Ride controller needs a connection: it relays the right one.
 
 use crate::uuid16;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub const COMPANY_ID: u16 = 0x094a;
@@ -47,7 +47,7 @@ const RIDE_POWERUP_R: u32 = 0x10000;
 const RIDE_ONOFF_R: u32 = 0x20000;
 
 /// A logical button, the same on every controller model.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Button {
     ShiftUp,
@@ -271,6 +271,11 @@ impl PressDetector {
         let pressed = Buttons(now.0 & !self.held.0);
         self.held = now;
         pressed
+    }
+
+    /// The buttons down after the last notification.
+    pub fn held(&self) -> Buttons {
+        self.held
     }
 }
 

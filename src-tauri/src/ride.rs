@@ -353,6 +353,7 @@ fn install(
     info: RideInfo,
 ) -> bool {
     let had = stop(inner);
+    crate::gateway::stop(app);
     let prefs = *lock(&app.state::<Rides>().phone);
     phone::send(app, Msg::Start { name: info.name.clone(), keep_screen_on: prefs.keep_screen_on });
     inner.next_id += 1;
@@ -570,6 +571,11 @@ pub async fn ride_unload(app: AppHandle, rides: State<'_, Rides>) -> Result<(), 
 }
 
 impl Rides {
+    /// Is a ride loaded.
+    pub fn loaded(&self) -> bool {
+        lock(&self.inner).active.is_some()
+    }
+
     /// Set the rider settings used by the next loaded ride (also used at startup).
     pub fn set_rider(&self, ftp_w: f64, weight_kg: f64) {
         let mut c = lock(&self.config);

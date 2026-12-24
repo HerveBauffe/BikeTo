@@ -7,6 +7,7 @@ import { setBindings, setIntensityStep } from "../input";
 import { reconcileRider } from "../rider";
 import * as api from "../settings";
 import { applyZoneTable, zoneLimits } from "../chart";
+import { DEFAULT_APP_TABLE, gatewayButtons, isDefaultAppTable, resolveAppTable, type AppTable } from "../gateway";
 import type { ButtonTable, Preferences, Rider } from "../settings";
 import { DEFAULT_TRAINING, profileOf, sanitize, setTraining, type TrainingProfile } from "../training";
 import { setHrZones, type HrZoneModel } from "../hrZones";
@@ -32,6 +33,8 @@ export const settings = $state({
   prefs: { ...api.DEFAULT_PREFERENCES } as Preferences,
   /** The ride button remap (D-36: the controller works only during a ride). */
   buttons: api.defaultTable() as ButtonTable,
+  /** What they send to another app (D-67). */
+  appButtons: { ...DEFAULT_APP_TABLE } as AppTable,
   /** Upper bounds of Z1–Z5 (D-29), from Rust once loaded. */
   zoneLimits: zoneLimits(),
   /** Training profile (D-32); defaults until set. */
@@ -108,8 +111,21 @@ export async function saveButtonTable(table: ButtonTable) {
   const problem = api.remapProblem(table);
   if (problem) throw new Error(problem);
   applyButtons({ ...table });
-  await api.setControls(api.toStored(settings.buttons));
+  await storeButtons();
 }
+
+/** Store the table for another app; the gateway follows if it runs. */
+export async function saveAppTable(table: AppTable) {
+  settings.appButtons = { ...table };
+  await storeButtons();
+  await gatewayButtons(settings.appButtons);
+}
+
+const storeButtons = () =>
+  api.setControls({
+    ...api.toStored(settings.buttons),
+    ...(isDefaultAppTable(settings.appButtons) ? {} : { app: { ...settings.appButtons } as Record<string, string> }),
+  });
 
 /** Store the training profile (used by the generator from the next Generate). */
 export async function saveTraining(p: TrainingProfile) {
@@ -147,6 +163,7 @@ export async function initSettings() {
   settings.prefs = all.preferences;
   setIntensityStep(all.preferences.intensityStepPct);
   applyButtons(api.resolveBindings(all.controls?.buttons));
+  settings.appButtons = resolveAppTable(all.controls?.buttons.app);
   if (all.training) {
     settings.training = profileOf(all.training);
     settings.trainingSet = true;

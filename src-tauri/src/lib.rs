@@ -4,6 +4,7 @@ mod backup;
 mod devices;
 mod editor;
 mod garmin;
+mod gateway;
 mod library;
 mod phone;
 mod plan;
@@ -50,6 +51,7 @@ pub fn run() {
         })
         .manage(devices::Devices::default())
         .manage(ride::Rides::default())
+        .manage(gateway::Gateway::default())
         .manage(week::Undo::default())
         .manage(analytics::Backfill::default())
         .manage(garmin::GarminSync::default())
@@ -61,6 +63,10 @@ pub fn run() {
             devices::hr_connect,
             devices::devices_restore,
             devices::device_disconnect,
+            gateway::gateway_status,
+            gateway::gateway_start,
+            gateway::gateway_stop,
+            gateway::gateway_buttons,
             ride::ride_load_free_ride,
             ride::ride_load_workout,
             ride::ride_load_session,

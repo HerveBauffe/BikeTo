@@ -8,6 +8,7 @@
   import { dispatchButton, dispatchKey } from "./lib/input";
   import { router } from "./lib/stores/router.svelte";
   import { startDeviceListeners } from "./lib/stores/devices.svelte";
+  import { startGatewayListener } from "./lib/stores/gateway.svelte";
   import { startRideListeners } from "./lib/stores/session.svelte";
   import { applyTheme, initRiderSettings, refreshRider } from "./lib/stores/settings.svelte";
   import Today from "./screens/Today.svelte";
@@ -52,6 +53,7 @@
       () => void offChanged.then((f) => f()).catch(() => {}),
       startDeviceListeners(dispatchButton),
       startRideListeners(),
+      startGatewayListener(),
       startGarminListeners(),
       startSyncListeners(),
     ];

@@ -40,6 +40,7 @@
     settings, saveRider, refreshRider, savePreferences, saveTheme, saveTraining, saveGoals, initSettings,
   } from "../lib/stores/settings.svelte";
   import { refreshLibrary } from "../lib/stores/library.svelte";
+  import { gateway } from "../lib/stores/gateway.svelte";
   import { refreshGear } from "../lib/stores/gear.svelte";
   import { kmFrom, kmIn } from "../lib/dashboardView";
   import {
@@ -583,7 +584,7 @@
     { id: "training", icon: "calendar", sub: profileHeadline(settings.training) },
     { id: "goals", icon: "goal", sub: goalText ? `${goalText} a week` : "None set" },
     { id: "ride", icon: "play", sub: "Start, pause, sounds, units" },
-    { id: "controller", icon: "controller", sub: "What each button does" },
+    { id: "controller", icon: "controller", sub: gateway.on ? "Its buttons go to another app" : "What each button does" },
     {
       id: "connections", icon: "link", warn: !!gs?.authExpired || !!ss?.authFailed,
       sub: gs?.authExpired ? "Garmin asks you to sign in" : ss?.authFailed ? "Sync sign-in failed" : "Garmin and WebDAV",

@@ -23,7 +23,7 @@ tauri-plugin-blec = "0.20"
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 uuid.workspace = true
-tokio = { version = "1", features = ["sync", "time", "macros"] }
+tokio = { version = "1", features = ["sync", "time", "macros", "net", "io-util"] }
 log = "0.4"
 rusqlite = { version = "0.43", features = ["bundled"] }
 ulid = "3"
@@ -32,6 +32,10 @@ tauri-plugin-fs = "2"
 # Backup zips (D-45): pure-Rust deflate (zlib-rs), no C code.
 zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+
+# The gateway (D-67) announces itself on the network; Android has its own way (GatewayPlugin).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+mdns-sd = "0.23"
 
 [dev-dependencies]
 velo-sync = { path = "../crates/velo-sync", features = ["test-util"] }

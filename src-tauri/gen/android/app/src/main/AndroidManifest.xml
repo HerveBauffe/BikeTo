@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Android 17 and later: a WebDAV server at home (RidePlugin.localNetwork). -->
+    <!-- Android 17 and later: a WebDAV server at home, and the gateway (RidePlugin.localNetwork). -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- A ride goes on with the screen off (RideService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -1,6 +1,6 @@
 //! The phone's side of a ride: a foreground service that keeps it running with the screen off,
 //! its notification, and the sounds. `velo_core::alerts` decides, `RidePlugin.kt` performs.
-//! It also asks for access to the local network. Everywhere but Android this does nothing.
+//! It also asks for access to the local network, and does the same for the gateway (D-67). Everywhere but Android this does nothing.
 
 use tauri::plugin::TauriPlugin;
 use tauri::AppHandle;
@@ -12,8 +12,23 @@ pub enum Msg {
     Update(Notice),
     Sound(Sound),
     Stop,
+    /// The gateway runs: the same service, with a Stop button; and its services on the network.
+    ShareStart { name: String, services: Vec<Service> },
+    ShareStop,
     /// Keep the screen on, or no longer (not during a ride, which has its own setting).
     KeepAwake(bool),
+}
+
+/// A service to announce on the network (DNS-SD).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct Service {
+    pub name: String,
+    /// Such as `_openbikecontrol._tcp`.
+    #[serde(rename = "type")]
+    pub kind: &'static str,
+    pub port: u16,
+    pub txt: std::collections::BTreeMap<&'static str, String>,
 }
 
 #[cfg(target_os = "android")]
@@ -62,6 +77,16 @@ mod android {
                 Msg::Update(n) => plugin.run_mobile_plugin_async("update", n).await,
                 Msg::Sound(s) => plugin.run_mobile_plugin_async("sound", serde_json::json!({ "sound": s })).await,
                 Msg::KeepAwake(on) => plugin.run_mobile_plugin_async("keepAwake", serde_json::json!({ "on": on })).await,
+                Msg::ShareStart { name, services } => {
+                    let app = app.clone();
+                    let stop = Channel::<serde_json::Value>::new(move |_| {
+                        crate::gateway::stop(&app);
+                        Ok(())
+                    });
+                    let args = serde_json::json!({ "name": name, "services": services, "stop": stop });
+                    plugin.run_mobile_plugin_async::<serde_json::Value>("shareStart", args).await
+                }
+                Msg::ShareStop => plugin.run_mobile_plugin_async("shareStop", ()).await,
                 Msg::Stop => plugin.run_mobile_plugin_async("stop", ()).await,
             };
             if let Err(e) = r {

@@ -60,9 +60,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   keepScreenOn: true,
 };
 
-/** Stored remap (D-27): only the `ride` table exists (button → action); missing = the defaults.
- *  An old record may still carry a `nav` table: Rust drops it. */
-export type StoredButtons = { ride?: Record<string, string> };
+/** Stored remap (D-27), button → action: `ride` in BikeTo, `app` for another app (`gateway.ts`);
+ *  a missing one = the defaults. An old record may still carry a `nav` table: Rust drops it. */
+export type StoredButtons = { ride?: Record<string, string>; app?: Record<string, string> };
 /** `settings/controls`. */
 export interface Controls { updatedAt: number; buttons: StoredButtons }
 
@@ -195,7 +195,7 @@ export const actionLabel = (a: Action | null | undefined): string =>
   ACTIONS.find((x) => x.action === (a ?? null))?.label ?? String(a);
 
 /** The table with one button changed (`null` unbinds it). */
-export function withBinding(table: ButtonTable, button: Button, action: Action | null): ButtonTable {
+export function withBinding<A>(table: Partial<Record<Button, A>>, button: Button, action: A | null): Partial<Record<Button, A>> {
   const next = { ...table };
   if (action) next[button] = action;
   else delete next[button];

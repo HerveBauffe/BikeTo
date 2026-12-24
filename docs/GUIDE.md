@@ -63,6 +63,16 @@ If the app closes in the middle of a ride, you can continue it where it stopped.
 
 To change what a button does, open **Settings › Controller** and tap it, or press it on the controller. The controller only works while riding, not in the rest of the app.
 
+### Your controller in another app
+
+BikeTo can pass the Zwift controller's buttons on to another training app, for example to shift gears in TrainingPeaks Virtual. The other app can be on the same device, or on another one on the same Wi-Fi.
+
+1. In **Settings › Controller**, turn on **Use the buttons in another app**.
+2. In the other app, connect to the controller called **BikeTo** followed by four characters. The app must support OpenBikeControl.
+3. Under **In another app**, choose what each button does there.
+
+Meanwhile BikeTo lets go of your trainer and your heart-rate strap, so the other app can use them. They come back when you turn it off or open a ride.
+
 ## Training plan
 
 Choose a goal, a length or your races, the days and time you have, and a style: polarized or sweet spot. BikeTo builds the whole plan, and then keeps it up to date:

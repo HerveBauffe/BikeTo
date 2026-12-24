@@ -32,7 +32,7 @@ private const val TOGGLE = "com.biketo.app.TOGGLE_PAUSE"
 private const val MAX_RIDE_MS = 12 * 3600 * 1000L
 private const val MINUTE_MS = 60_000L
 
-/** Keeps a ride running with the screen off or another app in front, and shows its notification. */
+/** Keeps a ride, or the gateway, running with the screen off or another app in front, and shows its notification. */
 class RideService : Service() {
   private var wake: PowerManager.WakeLock? = null
   /** The screen went on or off: the countdown changes form. */
@@ -77,15 +77,25 @@ class RideService : Service() {
   companion object {
     private var name = ""
     private var toggle: Channel? = null
+    /** The gateway runs, not a ride: the notification's button stops it. */
+    private var sharing = false
     private var notice = NoticeArgs().apply { title = ""; text = "" }
     /** Wall-clock end of the step, for the notification's own countdown. */
     private var endsAt: Long? = null
     private val handler = Handler(Looper.getMainLooper())
 
-    fun start(context: Context, name: String, toggle: Channel) {
+    fun start(context: Context, name: String, toggle: Channel) =
+      begin(context, name, toggle, false, NoticeArgs().apply { title = name; text = "" })
+
+    /** For the gateway (D-67): the controller's buttons go to another app. */
+    fun share(context: Context, name: String, stop: Channel) =
+      begin(context, name, stop, true, NoticeArgs().apply { title = "Controller shared"; text = "Its buttons go to another app" })
+
+    private fun begin(context: Context, name: String, toggle: Channel, sharing: Boolean, first: NoticeArgs) {
       this.name = name
       this.toggle = toggle
-      notice = NoticeArgs().apply { title = name; text = "" }
+      this.sharing = sharing
+      notice = first
       endsAt = null
       context.getSystemService(NotificationManager::class.java).createNotificationChannel(
         NotificationChannel(CHANNEL, "Ride", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -164,11 +174,12 @@ class RideService : Service() {
       if (end == null) b.setShowWhen(false)
       else if (screenOn(context)) b.setWhen(end).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
       else b.setShowWhen(false).setContentTitle("${notice.title}, ${leftText(end - System.currentTimeMillis())}")
-      notice.paused?.let { paused ->
+      val button = if (sharing) "Stop" else notice.paused?.let { if (it) "Resume" else "Pause" }
+      button?.let { label ->
         val press = PendingIntent.getService(
           context, 1, Intent(context, RideService::class.java).setAction(TOGGLE), PendingIntent.FLAG_IMMUTABLE,
         )
-        b.addAction(0, if (paused) "Resume" else "Pause", press)
+        b.addAction(0, label, press)
       }
       return b.build()
     }

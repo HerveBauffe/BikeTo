@@ -8,8 +8,10 @@
 //! (<https://github.com/steffenr/zwo-trainer>, MIT, Copyright (c) 2026 SteffenR).
 
 pub mod battery;
+pub mod dircon;
 pub mod ftms;
 pub mod hr;
+pub mod obc;
 pub mod sim;
 pub mod zwift;
 
