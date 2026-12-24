@@ -101,7 +101,7 @@
 {#if stats && !stats.years.length}
   <section class="card"><p class="muted">No activities yet. Your totals appear here after the first ride.</p></section>
 {:else if stats}
-  <div class="controls">
+  <div class="controls" style:--cols={stats.filters.length > 3 ? (stats.filters.length === 4 ? 2 : 3) : stats.filters.length}>
     <Segmented label="Sport" options={stats.filters.map((f) => ({ value: f, label: FILTERS[f] }))} value={filter} onchange={pick} />
     <Segmented label="Metric" options={METRICS} value={metric} onchange={(m) => (metric = m)} />
   </div>
@@ -129,7 +129,13 @@
 
 <style>
   .controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.6rem 1rem; margin: 0.5rem 0 1rem; }
-  .controls :global(.seg) { flex-wrap: wrap; }
+  /* On a phone the sports fill even rows of two or three, and the metrics one. */
+  @media (max-width: 700px) {
+    .controls :global(.seg) { display: grid; flex: 1 0 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .controls :global(.seg:first-child) { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+    .controls :global(.seg:first-child button:not(.on)) { border-radius: 14px; }
+    .controls :global(.seg button) { padding: 0.4rem 0.5rem; }
+  }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; transition: opacity 0.15s; }
   .wide { grid-column: 1 / -1; }
   .cards.stale { opacity: 0.6; }
