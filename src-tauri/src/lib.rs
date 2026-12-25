@@ -101,6 +101,7 @@ pub fn run() {
             sync::sync_status,
             sync::sync_configure,
             sync::sync_disconnect,
+            sync::sync_stop,
             sync::sync_device_name_set,
             sync::sync_all,
             backup::backup_export,

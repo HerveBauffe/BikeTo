@@ -31,7 +31,7 @@
   import { garmin, importHistory, notifySynced, onGarminSynced, refreshGarmin, riding, setGarminStatus } from "../lib/stores/garmin.svelte";
   import {
     DEFAULT_FOLDER, backupExport, backupRestore, cleanDeviceName, garminTakeOver, progressPct, restoreSummary,
-    statusLine as davStatusLine, syncConfigure, syncDeviceNameSet, syncDisconnect, syncLine as davSyncLine,
+    statusLine as davStatusLine, syncConfigure, syncDeviceNameSet, syncDisconnect, syncLine as davSyncLine, syncStop,
   } from "../lib/sync";
   import { refreshSync, setSyncStatus, sync, syncAll } from "../lib/stores/sync.svelte";
   import { backTo, router } from "../lib/stores/router.svelte";
@@ -474,6 +474,14 @@
     await syncAll("never", { quiet: false });
     now = Date.now();
   });
+  let stopping = $state(false);
+  $effect(() => {
+    if (!sync.syncing) stopping = false;
+  });
+  function stopSync() {
+    stopping = true;
+    syncStop().catch((e) => { stopping = false; sError = String(e); });
+  }
   function disconnectSync() {
     if (!confirmSyncOff) {
       confirmSyncOff = true;
@@ -896,9 +904,11 @@
           <button class="danger" disabled={!!sBusy} onclick={disconnectSync} onblur={() => (confirmSyncOff = false)}>
             {confirmSyncOff ? "Press again to disconnect" : "Disconnect"}
           </button>
-          <button class="primary" disabled={!!sBusy || sync.syncing || ss.authFailed} onclick={syncNowDav}>
-            {#if sync.syncing}<span class="spin" aria-hidden="true"></span> Syncing…{:else}Sync now{/if}
-          </button>
+          {#if sync.syncing}
+            <button disabled={stopping} onclick={stopSync}><span class="spin" aria-hidden="true"></span> {stopping ? "Stopping…" : "Stop sync"}</button>
+          {:else}
+            <button class="primary" disabled={!!sBusy || ss.authFailed} onclick={syncNowDav}>Sync now</button>
+          {/if}
         </div>
       {/if}
     </div>

@@ -22,6 +22,8 @@ export interface SyncReport {
   errors: string[];
   /** The connection was lost: files are left for the next sync. */
   interrupted: boolean;
+  /** The rider stopped it: it doesn't start again by itself. */
+  stopped?: boolean;
 }
 
 export interface SyncStatus {
@@ -63,6 +65,8 @@ export const syncStatus = () => invoke<SyncStatus>("sync_status");
 export const syncConfigure = (c: SyncConfig) =>
   invoke<SyncStatus>("sync_configure", { url: c.url, user: c.user, password: c.password, folder: c.folder });
 /** Forgets the server and the sync index; local data stays. */
+/** Stop the run under way; `sync:webdav` says when it has. */
+export const syncStop = () => invoke<void>("sync_stop");
 export const syncDisconnect = () => invoke<SyncStatus>("sync_disconnect");
 export const syncDeviceNameSet = (name: string) => invoke<SyncStatus>("sync_device_name_set", { name });
 /** WebDAV (if configured), then Garmin per `garmin`, then a WebDAV push if Garmin changed anything. Refused during a ride. */
@@ -87,7 +91,7 @@ export const DEFAULT_FOLDER = "BikeTo";
 
 /** Back to the foreground: configured, sign-in fine, not syncing, no ride, and the last sync > 60 s ago or cut short. */
 export function shouldSyncOnFocus(s: SyncStatus | null, riding: boolean, now: number = Date.now()): boolean {
-  if (!s || !s.configured || s.authFailed || s.syncing || riding) return false;
+  if (!s || !s.configured || s.authFailed || s.syncing || s.lastResult?.stopped || riding) return false;
   return s.lastSyncAt == null || !!s.lastResult?.interrupted || now - s.lastSyncAt > FOCUS_SYNC_MS;
 }
 
@@ -132,6 +136,7 @@ export function syncLine(s: SyncStatus | null, now: number = Date.now()): string
   if (s.lastSyncAt == null) return "Not synced yet";
   const when = `Last sync ${ago(s.lastSyncAt, now)}`;
   if (!s.lastResult) return when;
+  if (s.lastResult.stopped) return `Stopped ${ago(s.lastSyncAt, now)}. Sync now goes on from there`;
   return s.lastResult.errors.length ? `${when}, with errors` : `${when}: ${reportSummary(s.lastResult)}`;
 }
 

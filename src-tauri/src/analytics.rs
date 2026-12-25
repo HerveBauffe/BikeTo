@@ -53,7 +53,7 @@ pub(crate) fn ensure_backfill(app: &AppHandle) {
 pub const TO_REDO: u32 = 0;
 
 /// The activity needs (re)analysis.
-fn stale(a: &Activity) -> bool {
+pub fn stale(a: &Activity) -> bool {
     a.analysis.as_ref().is_none_or(|x| x.version < ANALYSIS_VERSION || x.fields < ANALYSIS_VERSION)
 }
 
@@ -62,6 +62,8 @@ fn stale(a: &Activity) -> bool {
 pub enum Scope {
     /// Missing or outdated analysis (startup backfill).
     Stale,
+    /// Of these activities, those whose analysis is missing or outdated (a sync brought them).
+    StaleOf(std::collections::BTreeSet<String>),
     /// Exactly these activities (their effective FTP or HR profile changed, D-50).
     Ids(std::collections::HashSet<String>),
 }
@@ -74,6 +76,12 @@ pub enum Scope {
 /// analysis-derived fields onto it ([`write_analysis`]). Failures are logged and skipped.
 /// Returns the number updated.
 pub fn reanalyze(db: &Db, now_ms: i64, scope: Scope, touch: bool, tz: i32) -> usize {
+    reanalyze_while(db, now_ms, scope, touch, tz, &|| true)
+}
+
+/// [`reanalyze`], asking `go` before each activity: what is left when it says no waits for the
+/// next start.
+fn reanalyze_while(db: &Db, now_ms: i64, scope: Scope, touch: bool, tz: i32, go: &dyn Fn() -> bool) -> usize {
     let (acts, th) = {
         let conn = db.conn();
         match storage::list::<Activity>(&conn) {
@@ -87,8 +95,12 @@ pub fn reanalyze(db: &Db, now_ms: i64, scope: Scope, touch: bool, tz: i32) -> us
     let mut n = 0;
     for a in acts.iter().filter(|a| match &scope {
         Scope::Stale => stale(a),
+        Scope::StaleOf(ids) => stale(a) && ids.contains(&a.id),
         Scope::Ids(ids) => ids.contains(&a.id),
     }) {
+        if !go() {
+            break;
+        }
         let path = storage::fit_path(db.dir(), &a.id);
         let mut fresh = a.clone();
         let (ftp, hr) = th.for_activity(a, tz);
@@ -144,7 +156,19 @@ fn warn_if_inflated(a: &Activity) {
 
 /// Startup backfill (see [`reanalyze`]).
 pub fn backfill(db: &Db, now_ms: i64) -> usize {
+    // One at a time: a second one would read the same files again, then finds nothing left.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     reanalyze(db, now_ms, Scope::Stale, false, crate::wear::tz(None))
+}
+
+/// The rides a sync brought, and only those: the others are the start's ([`ensure_backfill`]),
+/// which may be reading them right now.
+pub fn analyse_pulled(db: &Db, now_ms: i64, ids: std::collections::BTreeSet<String>, go: &dyn Fn() -> bool) -> usize {
+    if ids.is_empty() {
+        return 0;
+    }
+    reanalyze_while(db, now_ms, Scope::StaleOf(ids), false, crate::wear::tz(None), go)
 }
 
 /// After a threshold change: re-analyse the impacted activities in the background and
