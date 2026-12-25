@@ -31,6 +31,8 @@
   import PowerCurveChart from "../lib/PowerCurveChart.svelte";
   import FatigueCard from "../lib/FatigueCard.svelte";
   import AerobicCard from "../lib/AerobicCard.svelte";
+  import InfoRow from "../lib/InfoRow.svelte";
+  import { blockReviews, blockSpan, type BlockReview } from "../lib/blocks";
   import InsightRow from "../lib/InsightRow.svelte";
   import Icon from "../lib/Icon.svelte";
   import InsightBody from "../lib/InsightBody.svelte";
@@ -88,6 +90,10 @@
   const FORM_BAND_W = GAUGE.form.bands.map((b, i, all) => gaugePct("form", b.to) - (i ? gaugePct("form", all[i - 1].to) : 0));
   const polPct = $derived(pol ? shares(pol.seconds) : []);
 
+  /** The finished blocks of the plan, oldest first. */
+  let blocks = $state.raw<BlockReview[]>([]);
+  const block = $derived(blocks[blocks.length - 1] ?? null);
+
   /** Longer than any history: the series starts at the first activity. */
   const ALL_DAYS = 100_000;
 
@@ -102,6 +108,7 @@
         fitView = added < 0 ? null : { ...fitView, end: fitView.end + added };
       }
       last = dash = fresh;
+      blocks = await blockReviews().catch(() => []);
       error = null;
     } catch (e) {
       error = String(e);
@@ -202,6 +209,10 @@
           <h2>Weekly load</h2>
           <WeeklyLoadChart weeks={dash.weeks} {units} {tssGoal} planned={dash.plannedWeeks} />
         </section>
+        {#if block}
+          <div class="wide"><InfoRow icon="calendar" title="Last training block" onclick={() => go("block")}
+            sub={`${blockSpan(block)}, fitness ${Math.round(block.fitness.before)} to ${Math.round(block.fitness.after)}`} /></div>
+        {/if}
         {#if dash.aerobic}<section class="card wide" aria-label="Aerobic progress"><AerobicCard data={dash.aerobic} /></section>{/if}
       {/if}
       <div class="pair">

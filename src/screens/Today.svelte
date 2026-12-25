@@ -8,6 +8,7 @@
   import { onMount } from "svelte";
   import { dayOf, dashboard, shiftDay, type Day, type FormNow, type GoalProgress } from "../lib/analytics";
   import * as activitiesApi from "../lib/activities";
+  import { blockReviews, blockSpan, blockTitle, justEnded, type BlockReview } from "../lib/blocks";
   import { STATUS_LABEL, canRide, dayChips, dayNumber, durationText, isTargetOnly, weekRowLabel, weekTotals, type DayChip } from "../lib/calendarView";
   import { longDate, signed } from "../lib/dashboardView";
   import { garminReadiness, readinessLine, type Readiness } from "../lib/garmin";
@@ -54,6 +55,8 @@
   let goals = $state.raw<GoalProgress[] | null>(shown.goals);
   /** Garmin's readiness for today (D-42), read-only; null when unknown or not connected. */
   let readiness = $state<Readiness | null>(null);
+  /** The training block that ended in the last seven days. */
+  let ended = $state.raw<BlockReview | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);
@@ -167,6 +170,7 @@
     void refreshLibrary();
     void refreshGear(true);
     void refresh();
+    blockReviews().then((r) => (ended = justEnded(r, day))).catch(() => {});
     // A Garmin sync may mark sessions done (imported rides) and brings today's readiness.
     return onGarminSynced(() => void refresh());
   });
@@ -290,6 +294,9 @@
       {#if form}
         <InfoRow icon="progress" title={`Form ${signed(form.formPct)} %`} onclick={() => go("dashboard")}
           sub={FORM_TEXT[form.band] + (readiness ? `. ${readinessLine(readiness)}` : "")} />
+      {/if}
+      {#if ended}
+        <InfoRow icon="check" title={`Your ${blockTitle(ended).toLowerCase()} is done`} sub={`${blockSpan(ended)}. See what changed`} onclick={() => go("block")} />
       {/if}
       {#if goals && !goals.length}
         <InfoRow icon="goal" title="Set a goal" sub="Distance, time or climbing for the month or the year" onclick={() => go("settings", false, "goals")} />

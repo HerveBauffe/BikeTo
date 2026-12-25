@@ -3,7 +3,7 @@ export type Screen =
   /** "home" is Today. */
   | "home" | "library" | "settings" | "ride" | "summary" | "activity"
   | "workout" | "editor" | "dashboard" | "calendar" | "plan" | "planGrid" | "week" | "strength"
-  | "gear" | "bike" | "component";
+  | "gear" | "bike" | "component" | "block";
 
 /** `anchor`: a section the next screen should open at (e.g. Settings → "goals"); the screen clears it. */
 export const router = $state<{ screen: Screen; stack: Screen[]; anchor: string | null }>({ screen: "home", stack: [], anchor: null });
