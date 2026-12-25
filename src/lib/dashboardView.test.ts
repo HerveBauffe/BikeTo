@@ -148,7 +148,7 @@ describe("durations", () => {
   });
 
   it("picks the key bests in order, only those present", () => {
-    const bests = [1, 5, 60, 300, 1200].map((d) => ({ durationS: d, watts: 1000 / d }));
+    const bests = [1, 5, 60, 300, 420, 1200].map((d) => ({ durationS: d, watts: 1000 / d }));
     expect(pickBests(bests).map((b) => b.durationS)).toEqual([5, 60, 300, 1200]);
     expect(pickBests(null)).toEqual([]);
   });

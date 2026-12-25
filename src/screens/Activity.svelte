@@ -8,8 +8,9 @@
   import { ZONES, wattRange } from "../lib/chart";
   import { dateTime, minutes, num } from "../lib/format";
   import { HR_ZONE_NAMES } from "../lib/hrZones";
-  import { durationLabel, hasValues, pickBests } from "../lib/dashboardView";
+  import { hasValues, pickBests } from "../lib/dashboardView";
   import ActivityChart from "../lib/ActivityChart.svelte";
+  import BestEfforts from "../lib/BestEfforts.svelte";
   import ZoneBars from "../lib/ZoneBars.svelte";
   import Dialog from "../lib/Dialog.svelte";
   import Icon from "../lib/Icon.svelte";
@@ -193,6 +194,10 @@
   });
 </script>
 
+{#snippet figures(items: [string, number | null | undefined][], unit: string)}
+  <dl class="figures">{#each items as [label, v] (label)}<div><dt>{label}</dt><dd><b>{num(v)}</b> {unit}</dd></div>{/each}</dl>
+{/snippet}
+
 {#if a}
   <PageHead title={a.name} sub={about} back="Back" onback={goBack}>
     {#snippet actions()}
@@ -242,25 +247,30 @@
       {/if}
     </section>
 
+    {#if bests.length}
+      <section class="card">
+        <h2>Best efforts</h2>
+        <BestEfforts {bests} ftpW={a.ftpW} weightKg={detail?.weightKg} />
+      </section>
+    {/if}
+
     <div class="cards">
       {#if an?.zoneS}
         <section class="card">
-          <h2>Time in power zones</h2>
+          <h2>Power</h2>
+          {@render figures([["Average", a.avgPowerW], ["Max", a.maxPowerW], ["Normalized", a.npW]], "W")}
+          <h3>Time in power zones</h3>
           <ZoneBars label="Time in power zones"
             rows={ZONES.map((z, i) => ({ name: z.name, label: z.label, range: wattRange(i, a.ftpW), seconds: an.zoneS?.[i] ?? 0, color: z.color }))} />
         </section>
       {/if}
       {#if an?.hrZoneS}
         <section class="card">
-          <h2>Time in heart rate zones</h2>
+          <h2>Heart rate</h2>
+          {@render figures([["Average", a.avgHrBpm], ["Max", a.maxHrBpm]], "bpm")}
+          <h3>Time in heart rate zones</h3>
           <ZoneBars label="Time in heart rate zones"
             rows={HR_ZONE_NAMES.map((label, i) => ({ name: `Z${i + 1}`, label, seconds: an.hrZoneS?.[i] ?? 0, color: ZONES[i].color }))} />
-        </section>
-      {/if}
-      {#if bests.length}
-        <section class="card">
-          <h2>Power bests</h2>
-          <dl class="bests">{#each bests as b (b.durationS)}<div><dt>{durationLabel(b.durationS)}</dt><dd><b>{Math.round(b.watts)}</b> W</dd></div>{/each}</dl>
         </section>
       {/if}
       {#if cycling}
@@ -319,7 +329,8 @@
   .table { margin-bottom: 18px; }
   .hint { margin-top: 8px; font-size: 0.88rem; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
-  .bests { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: 0; font-variant-numeric: tabular-nums; }
+  h3 { margin: 0 0 12px; color: var(--muted); font-size: 0.92rem; font-weight: 600; }
+  .figures { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0 0 18px; font-variant-numeric: tabular-nums; }
   dt { color: var(--muted); font-size: 0.9rem; }
   dd { margin: 0; color: var(--muted); }
   dd b { font-size: 1.45rem; color: var(--text); }

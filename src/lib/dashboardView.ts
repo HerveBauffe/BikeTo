@@ -210,9 +210,11 @@ export function curveTickLabel(s: number): string {
   return s < 60 ? `${s}s` : s < 3600 ? `${s / 60}m` : `${s / 3600}h`;
 }
 
-/** The power bests shown on the activity detail, in this order (only those present). */
+/** The best efforts shown in Progress. */
 export const KEY_BESTS = [5, 60, 300, 1200, 3600];
-export function pickBests(bests: Best[] | null | undefined, durations: number[] = KEY_BESTS): Best[] {
+/** The best efforts shown for one ride (only those it was long enough for). */
+export const RIDE_BESTS = [5, 15, 30, 60, 300, 600, 1200, 3600];
+export function pickBests(bests: Best[] | null | undefined, durations: number[] = RIDE_BESTS): Best[] {
   if (!bests) return [];
   return durations.flatMap((d) => bests.filter((b) => b.durationS === d));
 }
