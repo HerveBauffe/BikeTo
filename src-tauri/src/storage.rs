@@ -12,8 +12,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use velo_core::activity::Activity;
+use velo_core::analytics::fit_import::{self, Decoded};
 use velo_core::ride::{Sample, Snapshot};
 
 pub type Result<T> = std::result::Result<T, String>;
@@ -81,11 +82,20 @@ pub fn open_in_memory() -> rusqlite::Result<Connection> {
 pub struct Db {
     conn: Mutex<Connection>,
     dir: PathBuf,
+    /// The last ride file read ([`Db::ride_file`]).
+    last_ride: Mutex<Option<RideFile>>,
+}
+
+/// A ride's file as it was read, and what says that it is still that one.
+struct RideFile {
+    path: PathBuf,
+    seen: (Option<std::time::SystemTime>, u64),
+    data: Arc<Decoded>,
 }
 
 impl Db {
     pub fn new(conn: Connection, dir: PathBuf) -> Self {
-        Self { conn: Mutex::new(conn), dir }
+        Self { conn: Mutex::new(conn), dir, last_ride: Mutex::new(None) }
     }
 
     pub fn conn(&self) -> MutexGuard<'_, Connection> {
@@ -94,6 +104,23 @@ impl Db {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// The file of ride `id`, decoded; `None` when there is none on this device. The last one is
+    /// kept: a ride's page asks for it several times at once, and those after the first wait
+    /// for it. A file that changed (the watch's heart rate, D-42) is read again.
+    pub fn ride_file(&self, id: &str) -> Result<Option<Arc<Decoded>>> {
+        let path = fit_path(&self.dir, id);
+        let mut last = self.last_ride.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(meta) = std::fs::metadata(&path) else { return Ok(None) };
+        let seen = (meta.modified().ok(), meta.len());
+        if let Some(f) = last.as_ref().filter(|f| f.path == path && f.seen == seen) {
+            return Ok(Some(f.data.clone()));
+        }
+        let bytes = std::fs::read(&path).map_err(|e| format!("cannot read the FIT file: {e}"))?;
+        let data = Arc::new(fit_import::decode(&bytes).map_err(|e| e.to_string())?);
+        *last = Some(RideFile { path, seen, data: data.clone() });
+        Ok(Some(data))
     }
 }
 
@@ -634,6 +661,25 @@ mod tests {
     use super::*;
     use crate::testutil::{meta, sample, samples, TempDir};
     use velo_core::activity::{Source, Sport};
+
+    #[test]
+    fn a_ride_file_is_read_once_until_it_changes() {
+        let db = crate::testutil::test_db();
+        let ride = |id: &str, s: i64| crate::testutil::activity(id, Sport::IndoorCycling, Source::App, crate::testutil::NOW - s);
+        assert!(db.ride_file("a").unwrap().is_none());
+        crate::testutil::store_with_fit(&db, &ride("a", 0));
+        let first = db.ride_file("a").unwrap().unwrap();
+        assert!(Arc::ptr_eq(&first, &db.ride_file("a").unwrap().unwrap()));
+        crate::testutil::store_with_fit(&db, &ride("a", 7000));
+        let second = db.ride_file("a").unwrap().unwrap();
+        assert_ne!(first.start_time_ms, second.start_time_ms);
+        crate::testutil::store_with_fit(&db, &ride("b", 0));
+        assert_eq!(db.ride_file("b").unwrap().unwrap().start_time_ms, first.start_time_ms);
+        std::fs::remove_file(fit_path(db.dir(), "b")).unwrap();
+        assert!(db.ride_file("b").unwrap().is_none());
+        std::fs::write(fit_path(db.dir(), "a"), b"not a file").unwrap();
+        assert!(db.ride_file("a").is_err());
+    }
 
     fn resumable(ride_id: &str, elapsed_s: f64) -> JournalMeta {
         JournalMeta {

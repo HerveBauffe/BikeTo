@@ -9,7 +9,7 @@ use velo_core::activity::Activity;
 use velo_core::analytics::block::{self, BlockReview};
 use velo_core::analytics::efforts::{self, Efforts};
 use velo_core::analytics::verdict::{Verdict, VerdictInput, verdict};
-use velo_core::analytics::{CurvePoint, Day, aerobic, fit_import, power_curve_between};
+use velo_core::analytics::{CurvePoint, Day, aerobic, power_curve_between};
 use velo_core::plan::{PlannedSession, SessionKind};
 
 type Result<T> = std::result::Result<T, String>;
@@ -43,7 +43,7 @@ fn ridden(db: &Db, a: &Activity, tz: i32) -> Result<Ridden> {
         return Ok(Ridden { efforts: w.efforts, planned, test: false });
     }
     let found = a.ftp_w.and_then(|ftp| {
-        let d = fit_import::decode(&std::fs::read(storage::fit_path(db.dir(), &a.id)).ok()?).ok()?;
+        let d = db.ride_file(&a.id).ok()??;
         d.samples.iter().any(|s| s.power_w.is_some()).then_some(())?;
         let power: Vec<f64> = d.samples.iter().map(|s| s.power_w.unwrap_or(0.0).max(0.0)).collect();
         let hr: Vec<Option<f64>> = d.samples.iter().map(|s| s.hr_bpm.filter(|h| *h > 0).map(f64::from)).collect();

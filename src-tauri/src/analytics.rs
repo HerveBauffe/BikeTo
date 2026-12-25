@@ -304,12 +304,8 @@ pub fn activity_analysis_for(db: &Db, id: &str) -> Result<ActivityAnalysis, Stri
         (a, w)
     };
     let mut out = ActivityAnalysis { analysis: a.analysis, weight_kg, ..Default::default() };
-    let path = storage::fit_path(db.dir(), id);
-    if !path.exists() {
-        return Ok(out); // e.g. an activity synced without its file
-    }
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read the FIT file: {e}"))?;
-    let d = fit_import::decode(&bytes).map_err(|e| e.to_string())?;
+    // none: e.g. an activity synced without its file
+    let Some(d) = db.ride_file(id)? else { return Ok(out) };
     out.power = d.samples.iter().map(|s| s.power_w).collect();
     out.hr = d.samples.iter().map(|s| s.hr_bpm).collect();
     out.cadence = d.samples.iter().map(|s| s.cadence_rpm).collect();
@@ -418,12 +414,7 @@ pub(crate) fn planned_fit(db: &Db, id: &str, tz: i32) -> Result<PlannedFit, Stri
 /// session a playable workout.
 fn lined_up(db: &Db, a: &Activity, session_id: String) -> Result<Option<ActivityWorkout>, String> {
     let id = a.id.as_str();
-    let path = storage::fit_path(db.dir(), id);
-    if !path.exists() {
-        return Ok(None);
-    }
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read the FIT file: {e}"))?;
-    let d = fit_import::decode(&bytes).map_err(|e| e.to_string())?;
+    let Some(d) = db.ride_file(id)? else { return Ok(None) };
     let session = crate::plan::get_session(&db.conn(), &session_id)?;
     // a session whose workout can no longer be built (a deleted library workout) has nothing to compare
     let loaded = crate::plan::session_workout(&db.conn(), &session_id);
