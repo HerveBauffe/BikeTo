@@ -24,12 +24,12 @@
 
 <style>
   h2 { margin: 0 0 4px; font-size: 1.06rem; overflow-wrap: anywhere; }
-  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table { width: 100%; max-width: 560px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
   td, th { padding: 7px 0 7px 10px; text-align: right; font-weight: 400; }
   th { color: var(--muted); font-size: 0.94rem; }
   tbody th { padding-left: 0; text-align: left; }
   td b { font-size: 1.06rem; }
   thead button { min-height: 40px; padding: 0 14px; border-radius: 20px; color: var(--primary); font-size: 0.94rem; margin-right: -14px; background: transparent; font-weight: 600; }
   p { margin: 10px 0 0; font-weight: 500; }
-  .other { width: 100%; min-height: 48px; margin-top: 16px; }
+  .other { width: 100%; max-width: 560px; min-height: 48px; margin-top: 16px; }
 </style>

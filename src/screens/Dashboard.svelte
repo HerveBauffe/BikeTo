@@ -28,7 +28,7 @@
   import FitnessChart from "../lib/FitnessChart.svelte";
   import WeeklyLoadChart from "../lib/WeeklyLoadChart.svelte";
   import PowerRadar from "../lib/PowerRadar.svelte";
-  import PowerCurveChart from "../lib/PowerCurveChart.svelte";
+  import PowerPeriods from "../lib/PowerPeriods.svelte";
   import FatigueCard from "../lib/FatigueCard.svelte";
   import AerobicCard from "../lib/AerobicCard.svelte";
   import InfoRow from "../lib/InfoRow.svelte";
@@ -164,7 +164,7 @@
       </section>
       <section class="card" aria-label="Best power by duration">
         <h2>Best power by duration</h2>
-        <PowerCurveChart curve={dash.curve} curve90={dash.curve90} cp={dash.cp} />
+        <PowerPeriods all={dash.curve} recent={dash.curve90} cp={dash.cp} years={dash.curveYears} {blocks} />
       </section>
       {#if dash.fatigue}<section class="card" aria-label="Power when tired"><FatigueCard data={dash.fatigue} /></section>{/if}
       <Tiles label="Best ever" items={bestTiles} />
