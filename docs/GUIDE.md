@@ -118,6 +118,8 @@ Don't want it? Turn it off in **Settings › Training**.
 - **Totals**: distance, time and climbing by week, month and year, compared with last year.
 - **Power**: your best power for every duration, and your last 8 weeks next to your best ever for sprints, attacks and climbs.
 
+Charts that go back in time scroll sideways: drag them with a finger, or use a trackpad, or Shift and the mouse wheel. On the fitness chart and on a ride's own chart, pinch with two fingers to zoom, or use Ctrl and the wheel. The month and the days at the top of Today turn the same way.
+
 The main terms:
 
 | | |

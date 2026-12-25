@@ -15,7 +15,7 @@ use super::polarization::{Polarization, polarization};
 use super::power::{CpModel, CurvePoint, critical_power, power_curve};
 use crate::activity::Activity;
 
-/// Weeks in [`Dashboard::weeks`].
+/// The fewest weeks in [`Dashboard::weeks`].
 pub const WEEKS: usize = 12;
 /// The daily series covers at least this many days, when that many are asked for.
 pub const MIN_RANGE_DAYS: i32 = 42;
@@ -61,7 +61,8 @@ pub struct Dashboard {
     pub fitness: Vec<Fitness>,
     /// `None` when there is no activity up to today.
     pub form: Option<FormNow>,
-    /// The last 12 ISO weeks (Monday start), oldest first; the current week is partial.
+    /// The ISO weeks (Monday start) of the displayed range, 12 at least, oldest first; the
+    /// current week is partial.
     pub weeks: Vec<WeekSummary>,
     pub monotony: Option<f64>,
     pub strain: Option<f64>,
@@ -88,7 +89,7 @@ pub struct Dashboard {
 
 /// Assemble the dashboard. Deleted activities and activities after `today` are
 /// ignored. CTL/ATL start from 0 on the first activity day, whatever the range;
-/// `range_days` (at least 1) only trims `fitness` and
+/// `range_days` (at least 1) only trims `fitness`, `weeks` and
 /// `missing_days`. A range reaching back before the first activity starts there, or
 /// [`MIN_RANGE_DAYS`] ago if that is earlier.
 pub fn dashboard(
@@ -108,10 +109,11 @@ pub fn dashboard(
     let range = (range_days.clamp(1, 100_000) as i32).min(known.max(MIN_RANGE_DAYS));
     // Enough days for every window; before the first activity the loads are 0, so
     // CTL/ATL stay at 0 there and starting earlier changes nothing.
-    let window_start = today
+    let first_week = today
         .shift(1 - range)
-        .min(today.week_start().shift(-7 * (WEEKS as i32 - 1)))
-        .min(today.shift(-27));
+        .week_start()
+        .min(today.week_start().shift(-7 * (WEEKS as i32 - 1)));
+    let window_start = first_week.min(today.shift(-27));
     let start = first.map_or(window_start, |f| f.min(window_start));
     let days = daily_loads(acts, tz_offset_min, start, today);
     let last = |n: i32| -> &[DayLoad] { &days[days.len() - (n as usize).min(days.len())..] };
@@ -136,21 +138,17 @@ pub fn dashboard(
         (Vec::new(), None)
     };
 
-    let first_week = today.week_start().shift(-7 * (WEEKS as i32 - 1));
-    let weeks = (0..WEEKS as i32)
-        .map(|w| {
-            let start = first_week.shift(7 * w);
+    let weeks = days[first_week.since(start) as usize..]
+        .chunks(7)
+        .map(|week| {
             let mut s = WeekSummary {
-                start,
+                start: week[0].date,
                 load: 0.0,
                 moving_s: 0,
                 distance_m: 0.0,
                 activities: 0,
             };
-            for d in days
-                .iter()
-                .filter(|d| d.date >= start && d.date < start.shift(7))
-            {
+            for d in week {
                 s.load += d.load;
                 s.moving_s += d.moving_s;
                 s.distance_m += d.distance_m;
@@ -280,6 +278,11 @@ mod tests {
         assert_eq!(long.fitness[0].date, today.shift(-99));
         let all = dash(&acts, 100_000);
         assert_eq!(all.fitness, long.fitness);
+        // The weeks follow the range: twelve, or back to the first ride's.
+        assert_eq!((short.weeks.len(), all.weeks.len()), (WEEKS, 15));
+        assert_eq!(all.weeks[0].start, today.shift(-99).week_start());
+        assert_eq!(all.weeks.iter().map(|w| w.activities).sum::<u32>(), 100);
+        assert_eq!(all.weeks[15 - WEEKS..], short.weeks[..]);
         assert_eq!(short.fitness.last(), long.fitness.last());
         assert_eq!(short.form, long.form);
         // 100 days at 60: CTL = 60 × (1 − (1 − k)^100).

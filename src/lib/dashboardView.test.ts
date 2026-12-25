@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  SEILER, curveTicks, curveTickLabel, dateTicks, domain, downsample,
+  SEILER, curveTicks, curveTickLabel, bucketMeans, dateTicks, domain,
   durationLabel, goalView, hasValues, hoursLabel, kmFrom, kmIn, linePath, linear, logScale,
   longDate, nearestIndex, nearestOf, niceStep, niceTicks, pctLabel, pickBests, rolling, shares, shortDate, signed, smoothingS, vsRange, withProjection,
   datedLabel, daysIn, homeWindow, panWindow, spanLabel, zoomWindow,
@@ -67,11 +67,10 @@ describe("series", () => {
     expect(linePath([], (i) => i, (v) => v)).toBe("");
   });
 
-  it("downsamples by bucket means, null-aware", () => {
-    expect(downsample([1, 3, 5, 7], 2)).toEqual([2, 6]);
-    expect(downsample([null, null, 4, 6], 2)).toEqual([null, 5]);
-    expect(downsample([1, 2], 10)).toEqual([1, 2]);
-    expect(downsample(Array.from({ length: 10_000 }, (_, i) => i), 500)).toHaveLength(500);
+  it("bucket means, null-aware, the same wherever the window starts", () => {
+    expect(bucketMeans([1, 3, 5, 7], 2, 0, 2)).toEqual([2, 6]);
+    expect(bucketMeans([null, null, 4, 6, 9], 2, 0, 3)).toEqual([null, 5, 9]);
+    expect(bucketMeans([1, 3, 5, 7], 2, 1, 2)).toEqual([6]);
   });
 
   it("rolling mean, centred and null-aware", () => {
@@ -222,6 +221,7 @@ describe("fitness window", () => {
   });
   it("zooms between two weeks and everything", () => {
     expect(zoomWindow({ end: 99, length: 42 }, 0.01, 0.5, 100).length).toBe(14);
+    expect(zoomWindow({ end: 7199, length: 7200 }, 0.001, 0, 7200, 120)).toEqual({ end: 119, length: 120 });
     expect(zoomWindow({ end: 60, length: 42 }, 50, 0.5, 100)).toEqual({ end: 99, length: 100 });
   });
   it("knows the whole days in view", () => {

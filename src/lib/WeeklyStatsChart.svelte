@@ -1,10 +1,12 @@
 <script lang="ts">
   // Weekly totals (D-58): a bar per week, half a year at a time, with a strip of every week below.
-  // Drag the chart or tap the strip to move through time; tap a bar (or use left/right) to read its week.
+  // Drag the chart, scroll it sideways or tap the strip to move through time; tap a bar or point at it (or
+  // use left/right) to read its week.
   import type { WeekTotal } from "./analytics";
   import { shiftDay } from "./analytics";
   import Icon from "./Icon.svelte";
   import { linear, linePath, shortDate } from "./dashboardView";
+  import { panZoom, type PanZoom } from "./panZoom";
   import { scrubKey, stepIndex } from "./scrub";
   import type { Units } from "./settings";
   import { clampEnd, formatMetric, metricValue, niceTicks, seriesMax, type StatMetric } from "./statsChart";
@@ -54,25 +56,14 @@
     wantedEnd = clampEnd(to, total, VISIBLE);
   }
 
-  // Drag pans, a tap reads a week.
-  let drag: { x: number; end: number; moved: boolean } | null = null;
-  function down(e: PointerEvent) {
-    drag = { x: e.clientX, end, moved: false };
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
-  }
-  function dragged(e: PointerEvent) {
-    if (!drag) return;
-    const dx = e.clientX - drag.x;
-    if (Math.abs(dx) > 6) drag.moved = true;
-    if (drag.moved) move(drag.end - Math.round(dx / Math.max(1, slot)));
-  }
-  function up(e: PointerEvent) {
-    if (drag && !drag.moved) {
-      const px = e.clientX - (e.currentTarget as Element).getBoundingClientRect().left;
-      cursor = from + Math.max(0, Math.min(n - 1, Math.floor(px / Math.max(1, slot))));
-    }
-    drag = null;
-  }
+  const point = (px: number) => (cursor = from + Math.max(0, Math.min(n - 1, Math.floor(px / Math.max(1, slot)))));
+  const pan: PanZoom = {
+    view: () => ({ win: { end, length: Math.min(VISIBLE, total) }, total }),
+    plot: () => ({ left: 0, width }),
+    onview: (w) => move(w.end),
+    onpoint: point,
+    snap: true,
+  };
 
   let stripping = false;
   function jump(e: PointerEvent) {
@@ -111,8 +102,7 @@
 <div class="chart" bind:clientWidth={width} tabindex="0" role="group" onkeydown={onKey} aria-label="Weekly totals. Left and right move the week.">
   {#if width}
     <svg
-      {width} height={MT + H + AXIS} role="presentation" class="plot"
-      onpointerdown={down} onpointermove={dragged} onpointerup={up} onpointercancel={() => (drag = null)}
+      {width} height={MT + H + AXIS} role="presentation" class="plot" {@attach panZoom(pan)}
     >
       <rect {width} height={MT + H + AXIS} fill="transparent" />
       {#each weeks.slice(from, end + 1) as w, i (w.start)}

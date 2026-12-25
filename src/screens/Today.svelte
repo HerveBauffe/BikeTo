@@ -33,6 +33,7 @@
   import { FORM_TEXT, effortText, mainRide, mainSetText, weekMarks, type WeekDay } from "../lib/todayView";
   import { wasText } from "../lib/week";
   import { maintenanceDone, progressText, type TaskView } from "../lib/wear";
+  import { pager, onSideways, swipeDir } from "../lib/panZoom";
   import Cog from "../lib/Cog.svelte";
   import Icon from "../lib/Icon.svelte";
   import InfoRow from "../lib/InfoRow.svelte";
@@ -213,14 +214,14 @@
     else note = `${longDate(d)}: nothing planned or ridden.`;
   }
 
-  // A sideways swipe on the strip turns the week.
+  // A sideways swipe or scroll on the strip turns the week.
+  const wheelWeek = pager((dir) => void turn(dir));
   let from: { x: number; y: number } | null = null;
   const swipeStart = (e: PointerEvent) => (from = { x: e.clientX, y: e.clientY });
   function swipeEnd(e: PointerEvent) {
-    const dx = from ? e.clientX - from.x : 0;
-    const dy = from ? e.clientY - from.y : 0;
+    const dir = from ? swipeDir(e.clientX - from.x, e.clientY - from.y) : 0;
     from = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) void turn(dx < 0 ? 1 : -1);
+    if (dir) void turn(dir);
   }
 
   /** The line under another of today's sessions. */
@@ -261,7 +262,7 @@
 
 {#snippet strip()}
     {#if week}
-      <div class="strip" role="group" aria-label="Days of the week" onpointerdown={swipeStart} onpointerup={swipeEnd} onpointercancel={() => (from = null)}>
+      <div class="strip" role="group" aria-label="Days of the week" {@attach onSideways(wheelWeek)} onpointerdown={swipeStart} onpointerup={swipeEnd} onpointercancel={() => (from = null)}>
         <button class="turn" aria-label="Earlier week" onclick={() => turn(-1)}><Icon name="left" size={20} /></button>
         {#each week as d (d.day)}
           <button class="d {d.mark}" class:now={d.today} aria-label={`${longDate(d.day)}: ${MARKS[d.mark]}${d.today ? ", today" : ""}`} aria-current={d.today ? "date" : undefined} onclick={() => toDay(d.day)}>

@@ -3,16 +3,17 @@
   // dots in a strip below (its own scale). The plan's projection continues them after today: dashed
   // lines, hollow dots. A cursor (today by default) shows the day's values in the readout above, which
   // doubles as the legend.
-  // Six weeks by default (D-59). A drag or ‹ › moves through time, two fingers (or Ctrl and the wheel, or
-  // + and −) zoom, a tap or the left and right keys move the cursor. The scales are those of the whole
+  // Six weeks by default (D-59). A drag, ‹ › or a sideways scroll moves through time, two fingers (or Ctrl
+  // and the wheel, or + and −) zoom, a tap or the left and right keys move the cursor. The scales are those of the whole
   // series, so nothing jumps on the way.
   import type { Fitness } from "./analytics";
   import {
-    clampWindow, dateTicks, datedLabel, daysIn, domain, homeWindow, linePath, linear, niceTicks, panWindow, signed, spanLabel,
+    MIN_FIT_DAYS, clampWindow, dateTicks, datedLabel, daysIn, domain, homeWindow, linePath, linear, niceTicks, panWindow, signed, spanLabel,
     withProjection, zoomWindow, type FitWindow,
   } from "./dashboardView";
   import { innerHeight } from "svelte/reactivity/window";
   import Icon from "./Icon.svelte";
+  import { panZoom } from "./panZoom";
   import { scrubKey, stepIndex } from "./scrub";
 
   let { fitness: history, projection = [], view, onview }: {
@@ -36,7 +37,6 @@
   const pan = (by: number) => onview(panWindow(win, by, n));
 
   let width = $state(0);
-  let svg = $state<SVGSVGElement>();
   /** Null = today, or the last day in view. */
   let cursor = $state<number | null>(null);
 
@@ -83,70 +83,12 @@
       ? `M${(x(from + i) - r).toFixed(1)},${yLoad(f.load).toFixed(1)}a${r},${r} 0 1 0 ${2 * r},0a${r},${r} 0 1 0 ${-2 * r},0` : "")).join("");
   };
 
-  // One finger drags, two zoom around the day between them and drag too; a press without moving is a tap.
-  const fingers = new Map<number, number>();
-  let start: { win: FitWindow; mid: number; gap: number } | null = null;
-  let moved = false;
-  const middle = () => [...fingers.values()].reduce((a, b) => a + b, 0) / Math.max(1, fingers.size);
-  const spread = () => {
-    const [a, b] = fingers.values();
-    return b == null ? 0 : Math.max(24, Math.abs(a - b));
-  };
   const plot = () => Math.max(1, width - ML - MR);
-  const px = (e: MouseEvent) => e.clientX - (svg?.getBoundingClientRect().left ?? 0);
-  const grab = () => (start = fingers.size ? { win, mid: middle(), gap: spread() } : null);
   const frac = (p: number) => Math.min(1, Math.max(0, (p - ML) / plot()));
-
-  function down(e: PointerEvent) {
-    if (!fingers.size) moved = false;
-    fingers.set(e.pointerId, px(e));
-    svg?.setPointerCapture(e.pointerId);
-    grab();
-  }
-  function move(e: PointerEvent) {
-    if (!fingers.has(e.pointerId)) {
-      if (e.pointerType === "mouse") point(px(e));
-      return;
-    }
-    fingers.set(e.pointerId, px(e));
-    if (!start) return;
-    const dx = middle() - start.mid;
-    if (Math.abs(dx) > 6 || fingers.size > 1) moved = true;
-    if (!moved) return;
-    let w = start.win;
-    if (start.gap) w = zoomWindow(w, start.gap / spread(), frac(start.mid), n);
-    onview(panWindow(w, (-dx / plot()) * w.length, n));
-  }
-  function up(e: PointerEvent, cancelled = false) {
-    if (!fingers.delete(e.pointerId)) return;
-    if (!moved && !cancelled && !fingers.size) point(px(e));
-    // the finger left goes on from here
-    grab();
-  }
   function point(p: number) {
     const [a, b] = inView;
     cursor = Math.min(b, Math.max(a, Math.round(win.end - win.length + 1 + frac(p) * (win.length - 1))));
   }
-
-  // Not passive: two fingers are ours, else the page would scroll and take the gesture over.
-  $effect(() => {
-    const el = svg;
-    if (!el) return;
-    const hold = (e: TouchEvent) => e.touches.length > 1 && e.cancelable && e.preventDefault();
-    const wheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
-      e.preventDefault();
-      onview(zoomWindow(win, Math.exp(e.deltaY * 0.004), frac(px(e)), n));
-    };
-    el.addEventListener("touchstart", hold, { passive: false });
-    el.addEventListener("touchmove", hold, { passive: false });
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => {
-      el.removeEventListener("touchstart", hold);
-      el.removeEventListener("touchmove", hold);
-      el.removeEventListener("wheel", wheel);
-    };
-  });
 
   const arrows = scrubKey((dir) => {
     const next = stepIndex(idx, dir * (win.length > 120 ? 7 : 1), n);
@@ -195,9 +137,8 @@
 >
   {#if width && n}
     <svg
-      bind:this={svg}
       {width} height={total} role="presentation" class:pannable
-      onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={(e) => up(e, true)}
+      {@attach panZoom({ view: () => ({ win, total: n }), plot: () => ({ left: ML, width: plot() }), onview, onpoint: point, min: MIN_FIT_DAYS })}
     >
       <clipPath id="{uid}-plot"><rect x={ML} y="0" width={plot()} height={total} /></clipPath>
       <rect {width} height={total} fill="transparent" />

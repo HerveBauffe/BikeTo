@@ -28,6 +28,7 @@
   import { sessionProfile, type SessionProfile } from "../lib/sessionProfile";
   import { isStrength } from "../lib/strength";
   import { emptyDayLabel, slotText } from "../lib/weekPlanner";
+  import { pager, onSideways, swipeDir } from "../lib/panZoom";
   import Icon from "../lib/Icon.svelte";
   import Dialog from "../lib/Dialog.svelte";
   import LoadBar from "../lib/LoadBar.svelte";
@@ -125,6 +126,20 @@
   async function page(dir: 1 | -1) {
     anchor = shiftDay(anchor, dir * 7 * VIEW_WEEKS);
     await load();
+  }
+  // Sideways, by trackpad, Shift and the wheel or a finger, turns the page as the arrows do.
+  const wheelPage = pager((dir) => { if (!drag) void page(dir); });
+  let swipe: { id: number; x: number; y: number } | null = null;
+  function swipeStart(e: PointerEvent) {
+    swipe = e.pointerType === "mouse" || !e.isPrimary ? null : { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }
+  function swipeEnd(e: PointerEvent) {
+    const dir = swipe?.id === e.pointerId && !drag ? swipeDir(e.clientX - swipe.x, e.clientY - swipe.y) : 0;
+    swipe = null;
+    if (!dir) return;
+    suppressClick = true;
+    setTimeout(() => (suppressClick = false), 0);
+    void page(dir);
   }
   async function goToday() {
     anchor = dayOf();
@@ -457,7 +472,7 @@
     </section>
   {/if}
 
-  <div class="grid" class:stale={loading}>
+  <div class="grid" class:stale={loading} role="presentation" {@attach onSideways(wheelPage)} onpointerdown={swipeStart} onpointerup={swipeEnd} onpointercancel={() => (swipe = null)}>
     <div class="wdrow">{#each WEEKDAYS as w (w)}<span>{w}</span>{/each}<span class="wt"></span></div>
     {#each rows as row, r (row[0])}
       <div class="row">
@@ -533,7 +548,7 @@
   .empty.card div { display: flex; flex-direction: column; gap: 0.25rem; max-width: 46rem; }
   .empty.card button { min-height: 52px; }
 
-  .grid { display: flex; flex-direction: column; gap: 4px; }
+  .grid { display: flex; flex-direction: column; gap: 4px; touch-action: pan-y; }
   .grid.stale { opacity: 0.75; transition: opacity 0.2s; }
   .row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
   .cell { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 134px; padding: 4px; border-radius: 18px; background: var(--low); border: 2px solid transparent; }
@@ -555,7 +570,7 @@
   .chip {
     flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 4px 8px 6px; border-radius: 14px;
     background: transparent; color: inherit; font-weight: 400; text-align: left;
-    touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   .chip:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
   .ctitle { font-size: 0.9rem; line-height: 1.28; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }

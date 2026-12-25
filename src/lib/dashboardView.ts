@@ -82,27 +82,13 @@ export function linePath(values: (number | null)[], x: (i: number) => number, y:
   return d;
 }
 
-/** Bucket a 1 Hz series into at most `max` points (mean of the non-null values; null when a bucket has none). */
-export function downsample(series: (number | null)[], max: number): (number | null)[] {
-  if (max <= 0) return [];
-  if (series.length <= max) return series.slice();
-  const out: (number | null)[] = [];
-  const size = series.length / max;
-  for (let b = 0; b < max; b++) {
-    const from = Math.floor(b * size);
-    const to = Math.max(from + 1, Math.floor((b + 1) * size));
-    let sum = 0;
-    let n = 0;
-    for (let i = from; i < to && i < series.length; i++) {
-      const v = series[i];
-      if (v != null && Number.isFinite(v)) {
-        sum += v;
-        n++;
-      }
-    }
-    out.push(n ? sum / n : null);
-  }
-  return out;
+/** Means of the buckets `from` to `to` (excluded), each of `size` samples from the start of the series: a
+ *  window sliding over them never changes them. Null when a bucket has no value. */
+export function bucketMeans(series: (number | null)[], size: number, from: number, to: number): (number | null)[] {
+  return Array.from({ length: Math.max(0, to - from) }, (_, k) => {
+    const v = series.slice((from + k) * size, (from + k + 1) * size).filter((x): x is number => x != null && Number.isFinite(x));
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  });
 }
 
 /** Mean over `window` samples centred on each one; missing values are left out, and stay missing. */
@@ -299,18 +285,18 @@ export function goalView(g: GoalProgress, u: Units): GoalView {
   }
 }
 
-// ---- fitness chart window (D-59) ----
+// ---- the window of a chart that scrolls (D-59, panZoom.ts) ----
 
-/** The days shown, in indexes of the series: `end` = the right edge, `length` = how many. Fractions slide smoothly. */
+/** What is shown: the fitness chart's days, a ride's seconds or bars, in indexes of the series: `end` = the right edge, `length` = how many. Fractions slide smoothly. */
 export interface FitWindow { end: number; length: number }
 
 /** Six weeks. */
 export const FIT_DAYS = 42;
-const MIN_FIT_DAYS = 14;
+export const MIN_FIT_DAYS = 14;
 
-/** The window kept inside a series of `total` days. */
-export function clampWindow(w: FitWindow, total: number): FitWindow {
-  const length = Math.min(total, Math.max(MIN_FIT_DAYS, w.length));
+/** The window kept inside a series of `total` points, at least `min` of them. */
+export function clampWindow(w: FitWindow, total: number, min = MIN_FIT_DAYS): FitWindow {
+  const length = Math.min(total, Math.max(min, w.length));
   return { end: Math.max(length - 1, Math.min(total - 1, w.end)), length };
 }
 
@@ -318,14 +304,14 @@ export function clampWindow(w: FitWindow, total: number): FitWindow {
 export const homeWindow = (actual: number, total: number): FitWindow =>
   clampWindow({ end: actual - 1 + Math.floor(FIT_DAYS / 4), length: FIT_DAYS }, total);
 
-/** Moved by `days` (negative = back in time). */
-export const panWindow = (w: FitWindow, days: number, total: number): FitWindow =>
-  clampWindow({ end: w.end + days, length: w.length }, total);
+/** Moved by `by` points (negative = back in time). */
+export const panWindow = (w: FitWindow, by: number, total: number, min = MIN_FIT_DAYS): FitWindow =>
+  clampWindow({ end: w.end + by, length: w.length }, total, min);
 
-/** `scale` times as many days; the day at `at` (0 = left edge, 1 = right) stays where it is. */
-export function zoomWindow(w: FitWindow, scale: number, at: number, total: number): FitWindow {
-  const { length } = clampWindow({ ...w, length: w.length * scale }, total);
-  return clampWindow({ end: w.end + (1 - at) * (length - w.length), length }, total);
+/** `scale` times as many points; the one at `at` (0 = left edge, 1 = right) stays where it is. */
+export function zoomWindow(w: FitWindow, scale: number, at: number, total: number, min = MIN_FIT_DAYS): FitWindow {
+  const { length } = clampWindow({ ...w, length: w.length * scale }, total, min);
+  return clampWindow({ end: w.end + (1 - at) * (length - w.length), length }, total, min);
 }
 
 /** First and last whole days in view. */

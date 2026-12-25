@@ -181,7 +181,7 @@ fn effective_goals(conn: &rusqlite::Connection) -> storage::Result<Goals> {
 
 /// `analytics_dashboard` result: velo-core's [`Dashboard`] plus the plan additions
 ///: the fitness projection with the planned load and
-/// the active plan's weekly TSS targets over the 12 displayed weeks.
+/// the active plan's weekly TSS targets over the displayed weeks.
 #[derive(Clone, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DashboardView {

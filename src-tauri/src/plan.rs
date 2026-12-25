@@ -1250,7 +1250,7 @@ pub fn ftp_estimate(conn: &Connection, activity_id: &str) -> Result<Option<FtpEs
 
 /// Dashboard additions (`analytics_dashboard`): the fitness projection with the planned
 /// load (today, then up to 6 weeks or to the active plan's end; empty without an active
-/// plan or once it ended) and the active plan's weeks over the 12 displayed: their targets, and
+/// plan or once it ended) and the active plan's weeks among the displayed ones: their targets, and
 /// for the current one what is ridden plus what is still to ride, as Today shows it (D-40).
 pub fn dashboard_extras(conn: &Connection, d: &Dashboard, acts: &[Activity], tz: i32) -> Result<(Vec<Fitness>, Vec<PlannedWeekTss>)> {
     let Some(p) = active_plan(conn)? else { return Ok((Vec::new(), Vec::new())) };

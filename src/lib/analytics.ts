@@ -92,7 +92,7 @@ export interface Dashboard {
   today: Day;
   fitness: Fitness[];
   form: FormNow | null;
-  /** Last 12 ISO weeks (Monday start), oldest first. */
+  /** The ISO weeks (Monday start) of the range asked for, 12 at least, oldest first. */
   weeks: WeekSummary[];
   monotony: number | null;
   strain: number | null;
@@ -113,7 +113,7 @@ export interface Dashboard {
   /** Plan: today, then each day up to 6 weeks ahead or the active plan's end,
    *  CTL/ATL continued with the planned load (draw dashed after today). Empty without an active plan. */
   projection: Fitness[];
-  /** The active plan's weeks among the 12 displayed: their TSS targets; for the current one, ridden + still to ride. */
+  /** The active plan's weeks among `weeks`: their TSS targets; for the current one, ridden + still to ride. */
   plannedWeeks: PlannedWeekTss[];
 }
 
