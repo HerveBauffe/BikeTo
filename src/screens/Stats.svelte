@@ -6,7 +6,7 @@
 </script>
 
 <script lang="ts">
-  // The Totals view of Progress (D-58): monthly, yearly and weekly totals for a sport and a metric.
+  // The Totals view of Progress (D-58): weekly, monthly and yearly totals for a sport and a metric.
   // The years picked at the top are the ones the monthly and yearly charts compare.
   // Rust (`analytics_stats`) adds everything up; this lays it out.
   import { listen } from "@tauri-apps/api/event";
@@ -112,6 +112,9 @@
   </div>
 
   <div class="cards" class:stale={loading}>
+    <section class="card" aria-label="Weekly">
+      <WeeklyStatsChart sport={filter} weeks={stats.weeks} {metric} {units} />
+    </section>
     <section class="card" aria-label="Monthly">
       <h2>Monthly</h2>
       <MonthlyStatsChart months={stats.months} years={drawn} {colors} {metric} {units} {now} />
@@ -123,9 +126,6 @@
     <section class="card" aria-label="Year by year">
       <h2>Year by year</h2>
       <YearsTable rows={stats.years} {units} />
-    </section>
-    <section class="card" aria-label="Weekly">
-      <WeeklyStatsChart sport={filter} weeks={stats.weeks} {metric} {units} />
     </section>
   </div>
 {:else if !error}

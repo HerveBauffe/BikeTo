@@ -1,6 +1,6 @@
 # BikeTo guide
 
-What the app does and how it works, as of version 1.0.0. For download and build, see the [README](../README.md).
+What the app does and how it works, as of version 1.0.3. For download and build, see the [README](../README.md).
 
 - [Getting started](#getting-started)
 - [Today](#today)
@@ -35,7 +35,7 @@ When life gets in the way, **Change** on a session lets you pick less time, anot
 
 The calendar icon opens the month, where you can drag sessions around, and the history of all your rides. You can also add a group ride there, and the plan works around it.
 
-On a computer the month fills the window. Each week ends with your time and your load, ridden against planned, and the rides ahead show their profile.
+On a computer the month fills the window. Each week ends with your time and your load, ridden against planned, and every ride shows its profile: the workout ahead, or what you rode.
 
 **Goals** sit below your session: distance, time, climbing or load, over the last 7 days, the month and the year. Set them in **Settings › Goals**. You only see how far along you are. If you want to know whether you are ahead or behind, tap **Am I on pace?**: it compares you with the same amount every day, and says what you need each week.
 
@@ -117,10 +117,10 @@ Don't want it? Turn it off in **Settings › Training**.
 <img src="../assets/screenshots/progress.png" alt="Progress" width="260">
 
 - **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good.
-- **Totals**: distance, time and climbing by month, year and week. Pick the years to compare at the top.
+- **Totals**: distance, time and climbing by week, month and year. Pick the years to compare at the top.
 - **Power**: your best power for every duration, and your last 8 weeks next to your best ever for sprints, attacks and climbs. Tap one of the bests at the bottom to open the ride it comes from.
 
-Open a ride to see its chart, its best efforts from 5 seconds to 1 hour coloured by zone, and its average, maximum and time in zones, for power and heart rate.
+Open a ride to see its chart, its average, maximum and time in zones for power and heart rate, and its best efforts from 5 seconds to 1 hour, coloured by zone.
 
 Charts that go back in time scroll sideways: drag them with a finger, or use a trackpad, or Shift and the mouse wheel. On the fitness chart and on a ride's own chart, pinch with two fingers to zoom, or use Ctrl and the wheel. The month and the days at the top of Today turn the same way.
 

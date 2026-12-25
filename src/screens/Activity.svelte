@@ -247,13 +247,6 @@
       {/if}
     </section>
 
-    {#if bests.length}
-      <section class="card">
-        <h2>Best efforts</h2>
-        <BestEfforts {bests} ftpW={a.ftpW} weightKg={detail?.weightKg} />
-      </section>
-    {/if}
-
     <div class="cards">
       {#if an?.zoneS}
         <section class="card">
@@ -273,22 +266,30 @@
             rows={HR_ZONE_NAMES.map((label, i) => ({ name: `Z${i + 1}`, label, seconds: an.hrZoneS?.[i] ?? 0, color: ZONES[i].color }))} />
         </section>
       {/if}
-      {#if cycling}
-        <section class="card">
-          <h2>Bike and ride type</h2>
-          <div class="gear">
-            <select aria-label="Bike" value={a.bikeId ?? ""} disabled={gearBusy} onchange={(e) => pickBike(e.currentTarget.value)}>
-              <option value="">No bike</option>
-              {#if a.bikeId && !bikeChoices.some((b) => b.id === a.bikeId)}<option value={a.bikeId}>Unknown bike</option>{/if}
-              {#each bikeChoices as b (b.id)}<option value={b.id}>{b.name}{b.retiredAt != null ? " (retired)" : ""}</option>{/each}
-            </select>
-            <select aria-label="Ride type" value={rideTypeOfSport(a.sport) ?? "indoor"} disabled={gearBusy} onchange={(e) => pickType(e.currentTarget.value as RideType)}>
-              {#each RIDE_TYPES as t (t.value)}<option value={t.value}>{t.label}</option>{/each}
-            </select>
-          </div>
-        </section>
-      {/if}
     </div>
+
+    {#if bests.length}
+      <section class="card">
+        <h2>Best efforts</h2>
+        <BestEfforts {bests} ftpW={a.ftpW} weightKg={detail?.weightKg} />
+      </section>
+    {/if}
+
+    {#if cycling}
+      <section class="card">
+        <h2>Bike and ride type</h2>
+        <div class="gear">
+          <select aria-label="Bike" value={a.bikeId ?? ""} disabled={gearBusy} onchange={(e) => pickBike(e.currentTarget.value)}>
+            <option value="">No bike</option>
+            {#if a.bikeId && !bikeChoices.some((b) => b.id === a.bikeId)}<option value={a.bikeId}>Unknown bike</option>{/if}
+            {#each bikeChoices as b (b.id)}<option value={b.id}>{b.name}{b.retiredAt != null ? " (retired)" : ""}</option>{/each}
+          </select>
+          <select aria-label="Ride type" value={rideTypeOfSport(a.sport) ?? "indoor"} disabled={gearBusy} onchange={(e) => pickType(e.currentTarget.value as RideType)}>
+            {#each RIDE_TYPES as t (t.value)}<option value={t.value}>{t.label}</option>{/each}
+          </select>
+        </div>
+      </section>
+    {/if}
   </div>
 
   {#if confirming}
@@ -328,6 +329,7 @@
   .plan { margin-left: auto; font-size: 0.9rem; }
   .table { margin-bottom: 18px; }
   .hint { margin-top: 8px; font-size: 0.88rem; }
+  .cards:empty { display: none; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
   h3 { margin: 0 0 12px; color: var(--muted); font-size: 0.92rem; font-weight: 600; }
   .figures { display: flex; flex-wrap: wrap; gap: 8px 32px; margin: 0 0 18px; font-variant-numeric: tabular-nums; }
