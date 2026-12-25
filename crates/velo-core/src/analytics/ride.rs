@@ -11,12 +11,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::aerobic::steady_ratio;
+use super::efforts::{self, Reps};
+use super::power::bests_after;
 use crate::hr_zones::{HR_ZONE_COUNT, HrZones};
 use crate::ride::Sample;
 use crate::zones::{ZONE_COUNT, zone_index};
 
 /// Bump when [`analyze`] changes, so stored analyses are recomputed (backfill).
-pub const ANALYSIS_VERSION: u32 = 5;
+pub const ANALYSIS_VERSION: u32 = 6;
 
 /// Mean-max durations stored per ride (s).
 pub const BEST_DURATIONS_S: &[u32] = &[
@@ -112,6 +115,17 @@ pub struct RideAnalysis {
     /// Metres climbed, from the FIT file (D-58); `None` without altitude.
     #[serde(default)]
     pub ascent_m: Option<f64>,
+    /// The ride's repeated efforts, found in its power; `None` when nothing stands out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reps: Option<Reps>,
+    /// Watts per heartbeat in the steady parts ([`steady_ratio`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aerobic: Option<f64>,
+    /// Mean-max power once 1,000 and 1,500 kJ are done; empty when the ride is shorter.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bests_after_1000: Vec<Best>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bests_after_1500: Vec<Best>,
     /// The rider's values when the file was recorded.
     #[serde(default)]
     pub rider: RiderThen,
@@ -149,11 +163,12 @@ pub fn analyze(input: &AnalysisInput) -> RideAnalysis {
     let has_power = samples.iter().any(|s| valid_power(s).is_some());
     let ftp = input.ftp_w.filter(|f| f.is_finite() && *f > 0.0);
 
+    let power: Vec<f64> = if has_power {
+        samples.iter().map(|s| valid_power(s).unwrap_or(0.0)).collect()
+    } else {
+        Vec::new()
+    };
     let power_bests = if has_power {
-        let power: Vec<f64> = samples
-            .iter()
-            .map(|s| valid_power(s).unwrap_or(0.0))
-            .collect();
         BEST_DURATIONS_S
             .iter()
             .filter_map(|&d| {
@@ -202,6 +217,14 @@ pub fn analyze(input: &AnalysisInput) -> RideAnalysis {
         hr_zone_s,
         seiler_s,
         hr_source,
+        reps: ftp.and_then(|f| {
+            let hr: Vec<Option<f64>> = samples.iter().map(valid_hr).collect();
+            // a couple of long efforts in an outdoor ride are no set
+            efforts::find(&power, &hr, &[], f).filter(|e| e.main.len() >= 3)?.reps(f)
+        }),
+        aerobic: input.hr.and_then(|hr| steady_ratio(&power, samples, &hr)),
+        bests_after_1000: bests_after(&power, 1000.0),
+        bests_after_1500: bests_after(&power, 1500.0),
         ascent_m: None, // not in the samples, see `Activity::set_file_values`
         rider: RiderThen::default(),
     }
@@ -559,6 +582,7 @@ mod tests {
             hr_source: false,
             ascent_m: Some(120.0),
             rider: RiderThen { ftp_w: Some(250.0), ..Default::default() },
+            ..Default::default()
         };
         let v = serde_json::to_value(&a).unwrap();
         assert_eq!(v["hrTss"], 42.0);

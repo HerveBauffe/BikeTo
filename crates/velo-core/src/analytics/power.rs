@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::aerobic::median;
+use super::ride::{BEST_DURATIONS_S, Best, RideAnalysis, mean_max};
 use crate::activity::Activity;
 
 /// Shortest and longest durations used by the CP fit (s).
@@ -43,10 +45,16 @@ pub struct CpModel {
 /// `since_ms` (all when `None`), from their stored `analysis.power_bests`.
 /// Sorted by duration. On a tie the earlier ride keeps the point.
 pub fn power_curve(acts: &[Activity], since_ms: Option<i64>) -> Vec<CurvePoint> {
+    power_curve_between(acts, since_ms, None)
+}
+
+/// [`power_curve`] over the rides started from `since_ms` on and before `until_ms`.
+pub fn power_curve_between(acts: &[Activity], since_ms: Option<i64>, until_ms: Option<i64>) -> Vec<CurvePoint> {
     let mut best: BTreeMap<u32, CurvePoint> = BTreeMap::new();
     for a in acts
         .iter()
         .filter(|a| !a.deleted && a.sport.is_cycling() && since_ms.is_none_or(|s| a.start_time >= s))
+        .filter(|a| until_ms.is_none_or(|u| a.start_time < u))
     {
         let Some(an) = &a.analysis else { continue };
         for b in &an.power_bests {
@@ -76,6 +84,89 @@ pub fn power_curve(acts: &[Activity], since_ms: Option<i64>) -> Vec<CurvePoint> 
         }
     }
     best.into_values().collect()
+}
+
+/// The best power per duration once `kj` of work is done: how strong the rider still is when
+/// tired. Empty when the ride never gets there.
+pub fn bests_after(power: &[f64], kj: f64) -> Vec<Best> {
+    let mut work = 0.0;
+    let Some(from) = power.iter().position(|p| {
+        work += p / 1000.0;
+        work >= kj - 1e-6
+    }) else {
+        return Vec::new();
+    };
+    let rest = &power[from + 1..];
+    BEST_DURATIONS_S
+        .iter()
+        .filter_map(|&d| mean_max(rest, d).map(|watts| Best { duration_s: d, watts }))
+        .collect()
+}
+
+/// Durations of the fatigue table (s).
+const FATIGUE_S: [u32; 4] = [60, 300, 600, 1200];
+/// Rides that got past 1,000 (1,500) kJ needed for its column.
+const FATIGUE_RIDES: usize = 5;
+const FATIGUE_RIDES_1500: usize = 10;
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FatigueRow {
+    pub duration_s: u32,
+    pub fresh_w: f64,
+    pub after_1000_w: f64,
+    pub after_1500_w: Option<f64>,
+}
+
+/// Best power fresh and once tired, over the same rides' period.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Fatigue {
+    pub rows: Vec<FatigueRow>,
+    /// Rides that got past 1,000 kJ.
+    pub rides: u32,
+    /// How long 1,000 kJ usually takes this rider (min).
+    pub minutes: u32,
+}
+
+/// Fatigue resistance over the rides started from `since_ms` on: the best power after
+/// 1,000 kJ (and 1,500 kJ) against the best of all. `None` with too few long rides.
+pub fn fatigue(acts: &[Activity], since_ms: i64) -> Option<Fatigue> {
+    let rides: Vec<(&Activity, &RideAnalysis)> = acts
+        .iter()
+        .filter(|a| !a.deleted && a.sport.is_cycling() && a.start_time >= since_ms)
+        .filter_map(|a| Some((a, a.analysis.as_ref()?)))
+        .collect();
+    let best = |of: fn(&RideAnalysis) -> &[Best], d: u32| {
+        rides
+            .iter()
+            .flat_map(|(_, x)| of(x))
+            .filter(|b| b.duration_s == d && b.watts > 0.0)
+            .map(|b| b.watts)
+            .max_by(f64::total_cmp)
+    };
+    let long: Vec<&Activity> = rides.iter().filter(|(_, x)| !x.bests_after_1000.is_empty()).map(|(a, _)| *a).collect();
+    if long.len() < FATIGUE_RIDES {
+        return None;
+    }
+    let enough = rides.iter().filter(|(_, x)| !x.bests_after_1500.is_empty()).count() >= FATIGUE_RIDES_1500;
+    let rows: Vec<FatigueRow> = FATIGUE_S
+        .iter()
+        .filter_map(|&d| {
+            Some(FatigueRow {
+                duration_s: d,
+                fresh_w: best(|x| &x.power_bests, d)?,
+                after_1000_w: best(|x| &x.bests_after_1000, d)?,
+                after_1500_w: if enough { best(|x| &x.bests_after_1500, d) } else { None },
+            })
+        })
+        .collect();
+    let mut minutes: Vec<f64> =
+        long.iter().filter_map(|a| a.avg_power_w).filter(|w| *w > 0.0).map(|w| 1e6 / w / 60.0).collect();
+    if rows.is_empty() || minutes.is_empty() {
+        return None;
+    }
+    Some(Fatigue { rows, rides: long.len() as u32, minutes: median(&mut minutes).round() as u32 })
 }
 
 /// CP and W′ from a linear regression of work (J = P × t) against time over the
@@ -165,6 +256,49 @@ mod tests {
             .collect();
         assert_eq!(got, vec![(5, 800.0), (60, 450.0)]);
         assert!(power_curve(&[], None).is_empty());
+    }
+
+    #[test]
+    fn fresh_and_tired() {
+        let mk = |i: usize, tired: bool| {
+            let mut a = with_bests(&format!("r{i}"), "2026-06-01", &[(60, 500.0), (1200, 280.0)]);
+            a.avg_power_w = Some(200.0);
+            if tired {
+                a.analysis.as_mut().unwrap().bests_after_1000 = vec![Best { duration_s: 60, watts: 400.0 + i as f64 }, Best { duration_s: 1200, watts: 252.0 }];
+            }
+            a
+        };
+        let acts: Vec<_> = (0..6).map(|i| mk(i, i > 0)).collect();
+        let f = fatigue(&acts, 0).unwrap();
+        assert_eq!((f.rides, f.minutes, f.rows.len()), (5, 83, 2));
+        assert_eq!((f.rows[0].fresh_w, f.rows[0].after_1000_w, f.rows[0].after_1500_w), (500.0, 405.0, None));
+        assert_eq!(f.rows[1].after_1000_w / f.rows[1].fresh_w, 0.9);
+        assert_eq!(fatigue(&acts[..5], 0), None); // four long rides
+        assert_eq!(fatigue(&acts, i64::MAX), None);
+    }
+
+    #[test]
+    fn curve_of_a_period() {
+        let acts = [with_bests("a", "2025-11-01", &[(60, 450.0)]), with_bests("b", "2026-11-01", &[(60, 400.0)])];
+        let cut = d("2026-01-01").start_ms(0);
+        assert_eq!(power_curve_between(&acts, None, Some(cut))[0].watts, 450.0);
+        assert_eq!(power_curve_between(&acts, Some(cut), None)[0].watts, 400.0);
+        assert!(power_curve_between(&acts, Some(cut), Some(cut + 1)).is_empty());
+    }
+
+    #[test]
+    fn bests_after_some_work() {
+        // 1 000 s at 200 W = 200 kJ, then 60 s at 400 W, then easy.
+        let mut p = vec![200.0; 1000];
+        p.extend(vec![400.0; 60]);
+        p.extend(vec![100.0; 100]);
+        let after = bests_after(&p, 200.0);
+        let at = |d: u32| after.iter().find(|b| b.duration_s == d).map(|b| b.watts);
+        assert_eq!(at(60), Some(400.0));
+        assert_eq!(at(120), Some(250.0));
+        assert_eq!(at(180), None); // only 160 s left
+        assert!(bests_after(&p, 5000.0).is_empty());
+        assert!(bests_after(&[], 0.0).is_empty());
     }
 
     #[test]

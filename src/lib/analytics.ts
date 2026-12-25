@@ -12,6 +12,9 @@ export type Day = string;
 
 export interface Best { durationS: number; watts: number }
 
+/** velo_core::analytics::efforts::Reps: a main set in short; `zone` 0 = Z1, `maxHr` the mean of the efforts' peaks. */
+export interface Reps { count: number; lengthS: number; watts: number; zone: number; maxHr: number | null }
+
 /** velo_core::analytics::RideAnalysis. */
 export interface RideAnalysis {
   version: number;
@@ -28,6 +31,13 @@ export interface RideAnalysis {
   hrSource: boolean;
   /** Metres climbed, from the FIT file; null without altitude. */
   ascentM?: number | null;
+  /** The ride's repeated efforts, found in its power; missing when nothing stands out. */
+  reps?: Reps | null;
+  /** Watts per heartbeat in the steady parts. */
+  aerobic?: number | null;
+  /** Mean-max power once 1,000 and 1,500 kJ are done; missing when the ride is shorter. */
+  bestsAfter1000?: Best[];
+  bestsAfter1500?: Best[];
   /** The rider's values in the FIT file. */
   rider?: { ftpW: number | null; maxHr: number | null; lthrBpm: number | null; weightKg: number | null };
 }
