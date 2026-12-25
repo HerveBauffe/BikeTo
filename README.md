@@ -52,10 +52,9 @@ I grew tired of having Garmin to record my workouts, intervals.icu to plan my tr
 
 # Roadmap
 
-- Optimize the auto training plan, switch to rolling days instead of weeks for triggers
-- Add more per activity analysis, closer to Strava.
-- Progression on strength trainings and more fine-tuning over the proposed sets.
-- "Fit my Kit" strength sessions, with pull-up bars, weights, bench etc.
+- Make HR and power graph more meaningful in activity analysis
+- Better calendar on desktop
+- Add new goals
 - Fix the virtual gears feel
 
 # Build
