@@ -1,7 +1,8 @@
 //! The hard efforts of a ride. Three ways to find them, the surest first: the steps of the
 //! planned workout it was lined up with (D-55), the laps of a structured workout, then the
-//! power itself. An outdoor ride breaks into dozens of short surges, so without a regular
-//! pattern only efforts of a few minutes count, and often nothing does.
+//! power itself. Indoors an effort is what stands out from the riding around it, even below
+//! threshold. An outdoor ride breaks into dozens of short surges, so there only hard minutes
+//! count, and often nothing does.
 
 use serde::Serialize;
 
@@ -11,25 +12,53 @@ use crate::workout::{Segment, SegmentKind};
 
 /// A planned step from this share of FTP is part of an effort: tempo and up.
 const PLAN_HARD: f64 = 0.76;
-/// In the power, an effort starts over the first share of FTP and lasts while over the second.
+/// Hard riding: over the first share of FTP. On the road an effort lasts while over the second.
 const START: f64 = 0.88;
 const STAY: f64 = 0.78;
 /// Gaps shorter than this don't split an effort (s).
-const JOIN_S: usize = 12;
+const JOIN_S: usize = 20;
 /// The shortest effort looked at (s).
 const MIN_S: usize = 20;
 /// One under a minute is a surge unless it is over this share of FTP.
-const SHORT_S: usize = 60;
+const SHORT_S: usize = 50;
 const SHORT_HARD: f64 = 1.05;
-/// Without a pattern, efforts of this length at least (s).
+/// Indoors: this much of FTP above the riding before and after.
+const RISE: f64 = 0.15;
+/// On one side at least; on the other this is enough (a warm-up just under the effort).
+const RISE_LESS: f64 = 0.08;
+/// An effort starts and ends this far up from the easy riding to its top.
+const EDGE: f64 = 0.35;
+/// On the road, without laps to say so: an effort of 3 min is a hard one, one of 8 min may be a
+/// little easier.
+const ROAD_HARD: f64 = 0.92;
+const ROAD_LONG_S: usize = 480;
+const ROAD_LONG_HARD: f64 = 0.85;
+/// A stop up to twice this (s), or of this share of the efforts around it, is in the effort.
+const STOP_S: usize = 6;
+const STOP_SHARE: f64 = 0.15;
+/// The share of the efforts' time the short ones of a warm-up take at most.
+const WARM_UP: f64 = 0.15;
+/// Under this share of FTP one isn't riding.
+const STOPPED: f64 = 0.35;
+/// The easiest effort, and the longest one under tempo (s).
+const EASY: f64 = 0.62;
+const EASY_MAX_S: usize = 900;
+/// A sprint: from this length (s) and share of FTP.
+const SPRINT_S: usize = 8;
+const SPRINT: f64 = 1.3;
+/// On the road, efforts of this length at least, unless laps say so (s).
 const LONG_S: usize = 180;
 /// Same length: within this share.
 pub const SAME_LENGTH: f64 = 0.20;
 /// A pattern: this many efforts of one length, and this share of all those found.
 const REGULAR_MIN: usize = 3;
 const REGULAR_SHARE: f64 = 0.6;
+/// "N × L" says the ride when the set is this share of its efforts.
+const REPS_SHARE: f64 = 0.75;
 /// A lap is an effort when the laps around it are this much easier.
 const LAP_EASIER: f64 = 0.8;
+/// The shortest lap that can be a part of a longer effort (s).
+const LAP_JOIN_S: usize = 60;
 /// The heart rate peaks a little after the effort (s).
 const HR_LAG_S: usize = 15;
 
@@ -60,7 +89,7 @@ pub struct Effort {
 pub struct Efforts {
     pub source: EffortSource,
     pub list: Vec<Effort>,
-    /// Indices into `list` of the main set: the efforts of one length with the most time.
+    /// Indices into `list` of the efforts that matter: all but the short ones of a warm-up.
     pub main: Vec<usize>,
 }
 
@@ -72,10 +101,17 @@ pub struct Reps {
     pub watts: f64,
 }
 
+impl Effort {
+    /// As planned, else as ridden.
+    fn length_s(&self) -> u32 {
+        self.planned_s.unwrap_or(self.ridden_s)
+    }
+}
+
 impl Efforts {
     fn new(source: EffortSource, list: Vec<Effort>) -> Option<Efforts> {
-        let lengths: Vec<u32> = list.iter().map(|e| e.planned_s.unwrap_or(e.ridden_s)).collect();
-        let main = main_set(&lengths);
+        let lengths: Vec<u32> = list.iter().map(Effort::length_s).collect();
+        let main = main_efforts(&lengths);
         (!list.is_empty()).then_some(Efforts { source, list, main })
     }
 
@@ -84,11 +120,14 @@ impl Efforts {
         self.source != EffortSource::Power || self.main.len() >= REGULAR_MIN
     }
 
-    /// The main set in short; `None` when fewer than two of its efforts were ridden.
+    /// The main set in short; `None` when the efforts are of all lengths, or fewer than two of
+    /// the set were ridden.
     pub fn reps(&self) -> Option<Reps> {
+        let lengths: Vec<u32> = self.main.iter().map(|&i| self.list[i].length_s()).collect();
+        let set = main_set(&lengths);
         let main: Vec<(&Effort, f64)> =
-            self.main.iter().map(|&i| &self.list[i]).filter_map(|e| Some((e, e.avg_w?))).collect();
-        if main.len() < 2 {
+            set.iter().map(|&i| &self.list[self.main[i]]).filter_map(|e| Some((e, e.avg_w?))).collect();
+        if main.len() < 2 || (set.len() as f64) < REPS_SHARE * lengths.len() as f64 {
             return None;
         }
         let time: f64 = main.iter().map(|(e, _)| f64::from(e.ridden_s)).sum();
@@ -105,6 +144,17 @@ impl Efforts {
 /// Whether two lengths are the same, within [`SAME_LENGTH`] of the longer.
 fn same_length(a: u32, b: u32) -> bool {
     f64::from(a.abs_diff(b)) <= SAME_LENGTH * f64::from(a.max(b))
+}
+
+/// Every effort but the short ones of a warm-up: under a minute and a half, much shorter than
+/// the main ones, and little in all.
+fn main_efforts(lengths: &[u32]) -> Vec<usize> {
+    let set = main_set(lengths);
+    let usual = set.iter().map(|&i| lengths[i]).min().unwrap_or(0);
+    let small = |l: u32| l < 90 && l * 3 < usual;
+    let time = |only: &dyn Fn(u32) -> bool| f64::from(lengths.iter().filter(|l| only(**l)).sum::<u32>());
+    let little = time(&small) <= WARM_UP * time(&|_| true);
+    (0..lengths.len()).filter(|&i| !(little && small(lengths[i]))).collect()
 }
 
 /// The efforts alike in length with the most time in all.
@@ -191,15 +241,27 @@ pub fn find(power: &[f64], hr: &[Option<f64>], laps: &[Lap], ftp_w: f64, outdoor
     let build = |source, ranges: Vec<(usize, usize)>| {
         Efforts::new(source, ranges.into_iter().map(|(a, b)| effort(a, b, power, hr)).collect())
     };
-    let by_laps = hard_laps(power, laps, ftp_w);
-    if is_regular(&by_laps) {
+    let by_laps = hard_laps(power, laps, ftp_w, outdoors);
+    let long = by_laps.len() >= 2 && by_laps.iter().all(|&(a, b)| b - a >= LONG_S && is_full(power, (a, b)));
+    if is_regular(&by_laps) || outdoors && long {
         return build(EffortSource::Laps, by_laps);
     }
-    let found = surges(power, ftp_w);
-    if !outdoors && is_regular(&found) {
+    if !outdoors {
+        let mut found = steps(power, ftp_w);
+        let over = |&(a, b): &(usize, usize), share: f64| mean(&power[a..b]) >= share * ftp_w;
+        // Easy steps are efforts only in an easy set: next to hard ones they are the warm-up,
+        // and one alone is just riding.
+        if found.len() < 2 || found.iter().any(|r| over(r, START)) {
+            found.retain(|r| over(r, PLAN_HARD));
+        }
         return build(EffortSource::Power, found);
     }
-    build(EffortSource::Power, found.into_iter().filter(|(a, b)| b - a >= LONG_S).collect())
+    let mut found = surges(power, ftp_w);
+    found.retain(|&(a, b)| {
+        let hard = if b - a >= ROAD_LONG_S { ROAD_LONG_HARD } else { ROAD_HARD };
+        b - a >= LONG_S && mean(&power[a..b]) >= hard * ftp_w
+    });
+    build(EffortSource::Power, found)
 }
 
 fn is_regular(ranges: &[(usize, usize)]) -> bool {
@@ -208,23 +270,179 @@ fn is_regular(ranges: &[(usize, usize)]) -> bool {
     main >= REGULAR_MIN && main as f64 >= REGULAR_SHARE * ranges.len() as f64
 }
 
-/// A short effort counts only when it is hard.
-fn counts(power: &[f64], (a, b): (usize, usize), ftp_w: f64) -> bool {
-    b - a >= MIN_S && (b - a >= SHORT_S || mean(&power[a..b]) >= SHORT_HARD * ftp_w)
-}
-
-fn hard_laps(power: &[f64], laps: &[Lap], ftp_w: f64) -> Vec<(usize, usize)> {
+/// The laps with easier ones around them. On the road hard laps that follow each other are one
+/// effort: an over-under, or a climb with a press of the button in the middle.
+fn hard_laps(power: &[f64], laps: &[Lap], ftp_w: f64, outdoors: bool) -> Vec<(usize, usize)> {
     let laps: Vec<(usize, usize)> =
         laps.iter().map(|l| (l.start.min(power.len()), l.end.min(power.len()))).filter(|(a, b)| b > a).collect();
-    let avg: Vec<f64> = laps.iter().map(|&(a, b)| mean(&power[a..b])).collect();
-    let easier = |i: Option<usize>, w: f64| i.and_then(|i| avg.get(i)).is_none_or(|x| *x <= LAP_EASIER * w);
-    (0..laps.len())
-        .filter(|&i| avg[i] >= START * ftp_w && counts(power, laps[i], ftp_w))
-        .filter(|&i| easier(i.checked_sub(1), avg[i]) && easier(Some(i + 1), avg[i]))
-        .map(|i| laps[i])
+    let watts = |&(a, b): &(usize, usize)| mean(&power[a..b]);
+    let joins = |l: &&(usize, usize)| outdoors && l.1 - l.0 >= LAP_JOIN_S && watts(l) >= PLAN_HARD * ftp_w;
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < laps.len() {
+        let n = laps[i..].iter().take_while(joins).count().max(1);
+        let run = (laps[i].0, laps[i + n - 1].1);
+        let w = watts(&run);
+        let easier = |l: Option<&(usize, usize)>| l.is_none_or(|l| watts(l) <= LAP_EASIER * w);
+        let hard = match run.1 - run.0 {
+            0..SPRINT_S => false,
+            SPRINT_S..MIN_S => outdoors && w >= SPRINT * ftp_w,
+            LONG_S.. if outdoors => w >= PLAN_HARD * ftp_w,
+            _ => w >= START * ftp_w,
+        };
+        if hard && easier(laps[..i].last()) && easier(laps.get(i + n)) {
+            out.push(run);
+        }
+        i += n;
+    }
+    out
+}
+
+/// Hard from its first minute to its last: the button was pressed where the effort is.
+fn is_full(power: &[f64], (a, b): (usize, usize)) -> bool {
+    let least = LAP_EASIER * mean(&power[a..b]);
+    let minute = LAP_JOIN_S.min(b - a);
+    mean(&power[a..a + minute]) >= least && mean(&power[b - minute..b]) >= least
+}
+
+/// The efforts seen in the power as the eye sees them: stretches that stand well above the
+/// riding on both sides, whatever the FTP, so that an easier day's steps and ramps count too.
+fn steps(power: &[f64], ftp_w: f64) -> Vec<(usize, usize)> {
+    let rise = RISE * ftp_w;
+    // A stop counts as very easy riding, else the easy riding beside it would look like an effort.
+    let mut s: Vec<f64> = without_stops(&median_5(power)).into_iter().map(|p| p.max(STOPPED * ftp_w)).collect();
+    let mut tops: Vec<usize> = turns(&s, rise).into_iter().filter_map(|(i, high)| high.then_some(i)).collect();
+    // The legs stop for a few seconds in a long effort: one effort still.
+    let mut i = 0;
+    while i + 1 < tops.len() {
+        let (l, r) = (stretch(&s, &tops, i), stretch(&s, &tops, i + 1));
+        let gap = gap(&s, tops[i], tops[i + 1]);
+        let shorter = (l.end - l.start).min(r.end - r.start) as f64;
+        if ((gap.1 - gap.0) as f64) < STOP_SHARE * shorter {
+            let level = s[tops[i]].min(s[tops[i + 1]]);
+            s[l.end.min(gap.0)..r.start.max(gap.1)].fill(level);
+            let lower = if s[tops[i]] >= s[tops[i + 1]] { i + 1 } else { i };
+            tops.remove(lower);
+            i = i.saturating_sub(1);
+        } else {
+            i += 1;
+        }
+    }
+    (0..tops.len())
+        .filter_map(|i| {
+            let Stretch { mut start, mut end, before, after } = stretch(&s, &tops, i);
+            // An easy lead-in or way out, then a clear step: the effort is after it, or before.
+            let jump = |i: usize| s[(i + 6).min(s.len() - 1)] - s[i.saturating_sub(6)] >= rise;
+            let drop = |i: usize| s[i.saturating_sub(6)] - s[(i + 6).min(s.len() - 1)] >= rise;
+            let easy = |a: usize, b: usize| b > a && mean(&s[a..b]) < PLAN_HARD * ftp_w;
+            if let Some(j) = (start + 6..tops[i]).rev().find(|&j| jump(j) && easy(start, j - 5)) {
+                start = j;
+            }
+            if let Some(j) = (tops[i] + 1..end.saturating_sub(6)).find(|&j| drop(j) && easy(j + 5, end)) {
+                end = j;
+            }
+            if end <= start {
+                return None;
+            }
+            let (len, w) = (end - start, mean(&power[start..end]));
+            let over = [before, after].map(|x| x.map_or(rise, |(level, _)| w - level));
+            let clear = over[0].max(over[1]) >= rise && over[0].min(over[1]) >= RISE_LESS * ftp_w;
+            let both = before.is_some() && after.is_some();
+            let rests = [before, after].iter().flatten().all(|&(_, s)| s >= SHORT_S / 2);
+            let counts = match len {
+                0..MIN_S => len >= SPRINT_S && w >= SPRINT * ftp_w,
+                MIN_S..SHORT_S => w >= SHORT_HARD * ftp_w,
+                _ if w >= START * ftp_w => before.is_some() || after.is_some(),
+                _ if w >= PLAN_HARD * ftp_w => both,
+                _ => both && rests && w >= EASY * ftp_w && len <= EASY_MAX_S,
+            };
+            (counts && clear).then_some((start, end))
+        })
         .collect()
 }
 
+/// The part of the ride a top belongs to, with the level (W) and the length (s) of the easier
+/// riding before and after it.
+struct Stretch {
+    start: usize,
+    end: usize,
+    before: Option<(f64, usize)>,
+    after: Option<(f64, usize)>,
+}
+
+fn stretch(s: &[f64], tops: &[usize], i: usize) -> Stretch {
+    let top = tops[i];
+    let level = |(a, b): (usize, usize)| (b >= a + SPRINT_S).then(|| (median(&mut s[a..b].to_vec()), b - a));
+    let left = if i == 0 { gap(s, 0, top) } else { gap(s, tops[i - 1], top) };
+    let right = if i + 1 == tops.len() { gap(s, top, s.len() - 1) } else { gap(s, top, tops[i + 1]) };
+    let (before, after) = (level(left), level(right));
+    let edge = |b: Option<(f64, usize)>| b.map_or(0.0, |b| b.0 + EDGE * (s[top] - b.0));
+    // From the easy riding inwards: a short stop inside the effort doesn't end it.
+    let (a, b) = (edge(before), edge(after));
+    let mut start = left.1.min(top);
+    while start > left.0 && s[start - 1] >= a {
+        start -= 1;
+    }
+    while start < top && s[start] < a {
+        start += 1;
+    }
+    let mut end = right.0.max(top + 1);
+    while end < right.1.min(s.len()) && s[end] >= b {
+        end += 1;
+    }
+    while end > top + 1 && s[end - 1] < b {
+        end -= 1;
+    }
+    Stretch { start, end, before, after }
+}
+
+/// Where the power turns by `rise` at least: sample and whether it is a high, in turn.
+fn turns(s: &[f64], rise: f64) -> Vec<(usize, bool)> {
+    let mut out = Vec::new();
+    let (mut lo, mut hi) = (0, 0);
+    let mut up: Option<bool> = None;
+    for i in 0..s.len() {
+        if s[i] > s[hi] { hi = i; }
+        if s[i] < s[lo] { lo = i; }
+        if up != Some(false) && s[hi] - s[i] >= rise {
+            out.push((hi, true));
+            (up, lo) = (Some(false), i);
+        } else if up != Some(true) && s[i] - s[lo] >= rise {
+            out.push((lo, false));
+            (up, hi) = (Some(true), i);
+        }
+    }
+    if up == Some(true) { out.push((hi, true)); }
+    out
+}
+
+/// The easier riding between two tops, or between a top and the end of the ride: around its
+/// lowest point, what stays under halfway to the lower top.
+fn gap(s: &[f64], a: usize, b: usize) -> (usize, usize) {
+    let low = (a..=b).min_by(|x, y| s[*x].total_cmp(&s[*y])).unwrap_or(a);
+    let ends = [a, b].map(|i| s[i]);
+    // an end of the ride is no top
+    let top = if a == 0 || b + 1 == s.len() { ends[0].max(ends[1]) } else { ends[0].min(ends[1]) };
+    let half = (s[low] + top) / 2.0;
+    let from = (a..low).rev().find(|&i| s[i] > half).map_or(a, |i| i + 1);
+    let to = (low..=b).find(|&i| s[i] > half).unwrap_or(b + 1);
+    (from, to)
+}
+
+/// Dips of a few seconds filled up to the riding around them; everything longer keeps its edges.
+fn without_stops(s: &[f64]) -> Vec<f64> {
+    let around = |v: &[f64], pick: fn(f64, f64) -> f64| -> Vec<f64> {
+        (0..v.len()).map(|i| v[i.saturating_sub(STOP_S)..(i + STOP_S + 1).min(v.len())].iter().copied().reduce(pick).unwrap_or(0.0)).collect()
+    };
+    around(&around(s, f64::max), f64::min)
+}
+
+/// Median of five seconds: no spikes, and the edges stay where they are.
+fn median_5(p: &[f64]) -> Vec<f64> {
+    (0..p.len()).map(|i| median(&mut p[i.saturating_sub(2)..(i + 3).min(p.len())].to_vec())).collect()
+}
+
+/// The minutes ridden hard on the road, where the power never stays level.
 fn surges(power: &[f64], ftp_w: f64) -> Vec<(usize, usize)> {
     let n = power.len();
     let mut sum = vec![0.0; n + 1];
@@ -276,7 +494,6 @@ fn surges(power: &[f64], ftp_w: f64) -> Vec<(usize, usize)> {
             }
             (a, b)
         })
-        .filter(|&r| counts(power, r, ftp_w))
         .collect()
 }
 
@@ -318,29 +535,104 @@ mod tests {
     #[test]
     fn a_ride_where_nothing_stands_out() {
         assert_eq!(found(&ride(&[(3600, 170.0)]), &[]), None);
-        // Surges of all lengths: a group ride. Only the long ones stay.
-        let mixed = ride(&[(300, 150.0), (25, 300.0), (90, 100.0), (70, 240.0), (100, 90.0), (45, 280.0), (200, 150.0), (400, 240.0), (300, 100.0)]);
-        let e = found(&mixed, &[]).unwrap();
+        // Easy riding with stops, small steps and a slow start.
+        let easy = ride(&[(300, 120.0), (900, 165.0), (25, 0.0), (900, 180.0), (5, 0.0), (600, 165.0), (90, 60.0), (900, 172.0), (300, 110.0)]);
+        assert_eq!(found(&easy, &[]), None);
+        // One easy step alone.
+        assert_eq!(found(&ride(&[(900, 120.0), (300, 180.0), (900, 120.0)]), &[]), None);
+        // Outdoors, only the hard minutes stay.
+        let group = ride(&[(300, 150.0), (25, 300.0), (90, 100.0), (70, 240.0), (100, 90.0), (45, 280.0), (200, 150.0), (400, 240.0), (300, 100.0)]);
+        let e = find(&group, &[], &[], FTP, true).unwrap();
         assert_eq!(e.list.len(), 1);
         assert!(close(e.list[0].avg_w.unwrap(), 240.0, 3.0));
         assert_eq!((e.reps(), e.is_set()), (None, false));
-        // Outdoors, short efforts alike are the road's.
-        assert_eq!(find(&ride(&reps_of(40, 290.0, 20, 7)), &[], &[], FTP, true), None);
+        assert_eq!(find(&ride(&reps_of(40, 290.0, 60, 7)), &[], &[], FTP, true), None);
         assert_eq!(found(&[], &[]), None);
         assert_eq!(find(&[300.0; 600], &[], &[], 0.0, false), None);
+    }
+
+    /// Watts rising or falling second by second.
+    fn ramp(s: usize, from: f64, to: f64) -> Vec<f64> {
+        (0..s).map(|i| from + (to - from) * i as f64 / s as f64).collect()
+    }
+
+    /// The lengths found, and those that matter.
+    fn lengths(e: &Efforts) -> (Vec<u32>, Vec<u32>) {
+        let of = |x: &Effort| (f64::from(x.ridden_s) / 5.0).round() as u32 * 5;
+        (e.list.iter().map(of).collect(), e.main.iter().map(|&i| of(&e.list[i])).collect())
+    }
+
+    #[test]
+    fn efforts_of_all_lengths_after_sprints() {
+        // Each block rises to its own power.
+        let sprints: Vec<f64> = (0..4).flat_map(|_| ride(&[(10, 420.0), (50, 110.0)])).collect();
+        let p = [ride(&[(300, 110.0)]), sprints, ride(&[(300, 110.0), (300, 235.0), (180, 110.0)]), ramp(300, 190.0, 230.0),
+            ride(&[(360, 232.0), (180, 110.0)]), ramp(700, 200.0, 270.0), ride(&[(320, 230.0), (400, 110.0)])].concat();
+        let e = found(&p, &[]).unwrap();
+        assert_eq!(lengths(&e), (vec![10, 10, 10, 10, 300, 660, 1020], vec![300, 660, 1020]));
+        assert_eq!(e.reps(), None);
+        // One other among eight doesn't hide the set; a second set does.
+        let set = reps_of(60, 320.0, 120, 8);
+        let one = [ride(&[(300, 120.0), (300, 230.0)]), ride(&set)].concat();
+        assert_eq!(found(&one, &[]).unwrap().reps().map(|r| r.count), Some(8));
+        let two = [ride(&reps_of(180, 240.0, 120, 3)), ride(&reps_of(120, 240.0, 120, 4))].concat();
+        assert_eq!(found(&two, &[]).unwrap().reps(), None);
+    }
+
+    #[test]
+    fn steps_below_threshold_count_when_they_stand_out() {
+        let block = [ramp(600, 160.0, 195.0), ride(&[(120, 115.0), (60, 208.0), (120, 115.0)])].concat();
+        let p = [ride(&[(400, 115.0), (60, 180.0), (60, 115.0), (60, 208.0), (120, 115.0)]), block.clone(), block].concat();
+        assert_eq!(lengths(&found(&p, &[]).unwrap()).0, vec![60, 60, 600, 60, 600, 60]);
+        // Next to hard efforts the easy one is the warm-up.
+        let p = [ride(&[(400, 115.0), (120, 170.0), (120, 115.0)]), ride(&reps_of(180, 280.0, 180, 3))].concat();
+        assert_eq!(lengths(&found(&p, &[]).unwrap()).0, vec![180; 3]);
+    }
+
+    #[test]
+    fn a_short_stop_does_not_cut_an_effort() {
+        for stop in [4, 12, 20] {
+            let p = ride(&[(600, 140.0), (300, 240.0), (stop, 30.0), (180 - stop, 240.0), (240, 140.0), (480, 240.0), (600, 140.0)]);
+            assert_eq!(lengths(&found(&p, &[]).unwrap()).0, vec![480, 480], "{stop} s");
+        }
+        // The easier riding before a step is not in it.
+        let p = ride(&[(300, 90.0), (600, 165.0), (300, 250.0), (300, 120.0)]);
+        assert_eq!(lengths(&found(&p, &[]).unwrap()).0, vec![300]);
+    }
+
+    /// A lap per part.
+    fn laps_of(parts: &[(usize, f64)]) -> Vec<Lap> {
+        let mut at = 0;
+        let lap = |&(s, _): &(usize, f64)| {
+            at += s;
+            Lap { start: at - s, end: at, step_index: None }
+        };
+        parts.iter().map(lap).collect()
+    }
+
+    #[test]
+    fn laps_on_the_road() {
+        let outside = |parts: &[(usize, f64)], laps: &[Lap]| find(&ride(parts), &[], laps, FTP, true);
+        // Over-unders, a lap for each part.
+        let ou = [(600, 140.0), (120, 265.0), (180, 230.0), (120, 265.0), (300, 130.0), (120, 265.0), (180, 230.0), (120, 265.0), (600, 140.0)];
+        let e = outside(&ou, &laps_of(&ou)).unwrap();
+        assert_eq!((e.source, lengths(&e).0), (EffortSource::Laps, vec![420, 420]));
+        // Sprints.
+        let sprints: Vec<(usize, f64)> = std::iter::once((600, 140.0)).chain((0..5).flat_map(|_| [(15, 600.0), (180, 140.0)])).collect();
+        let e = outside(&sprints, &laps_of(&sprints)).unwrap();
+        assert_eq!((e.source, lengths(&e).0), (EffortSource::Laps, vec![15; 5]));
+        assert_eq!(outside(&sprints, &[]), None);
+        // Laps that start long before the effort: the power is used.
+        let climbs = [(600, 140.0), (120, 140.0), (360, 290.0), (300, 130.0), (120, 140.0), (360, 290.0), (600, 140.0)];
+        let late = laps_of(&[(600, 0.0), (480, 0.0), (300, 0.0), (480, 0.0), (600, 0.0)]);
+        let e = outside(&climbs, &late).unwrap();
+        assert_eq!((e.source, lengths(&e).0), (EffortSource::Power, vec![360, 360]));
     }
 
     #[test]
     fn laps_first_when_they_alternate() {
         let parts = reps_of(240, 260.0, 120, 4);
-        let mut at = 0;
-        let laps: Vec<Lap> = parts
-            .iter()
-            .map(|&(s, _)| {
-                at += s;
-                Lap { start: at - s, end: at, step_index: None }
-            })
-            .collect();
+        let laps = laps_of(&parts);
         let e = found(&ride(&parts), &laps).unwrap();
         assert_eq!((e.source, e.list.len()), (EffortSource::Laps, 4));
         assert_eq!((e.list[0].start, e.list[0].end), (600, 840));

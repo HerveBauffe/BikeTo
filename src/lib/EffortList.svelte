@@ -11,13 +11,13 @@
   const note = $derived(effortsNote(rows));
   const planned = $derived(rows.some((r) => r.target != null));
   const hr = $derived(rows.some((r) => r.hr != null));
-  const sets = $derived(rows.length > 0 && rows[0].label.includes("×"));
+  const label = $derived(Math.max(2, ...rows.map((r) => r.label.length)));
   const cols = $derived(["3.7rem", planned && "3.4rem", hr && "4.4rem"].filter(Boolean).join(" "));
 </script>
 
 <h2>{effortsTitle(efforts)}</h2>
 {#if note}<p class="muted">{note}</p>{/if}
-<ol style:--cols={cols} style:--label={sets ? "5rem" : "1.2rem"}>
+<ol style:--cols={cols} style:--label="{label}ch">
   {#each rows as r, i (i)}
     <li>
       <span class="label">{r.label}</span>

@@ -7,7 +7,7 @@ const efforts = (list: Effort[], main = list.map((_, i) => i)): Efforts => ({ so
 
 describe("efforts", () => {
   it("says a length", () => {
-    expect([30, 40, 60, 90, 178, 434, 1200].map(effortLength)).toEqual(["30 s", "40 s", "1 min", "1 min 30", "3 min", "7 min 15", "20 min"]);
+    expect([31, 40, 59, 61, 90, 178, 434, 1200].map(effortLength)).toEqual(["31 s", "40 s", "1 min", "1 min", "1 min 30", "3 min", "7 min 15", "20 min"]);
   });
   it("lists the main set, one left out included", () => {
     const e = efforts([effort(0, 30, 330), effort(600, 180, 310), effort(960, 180, 287), effort(1320, 180, null)], [1, 2, 3]);
@@ -19,6 +19,16 @@ describe("efforts", () => {
     const list = [0, 1, 2].flatMap((s) => Array.from({ length: 7 }, (_, i) => effort(s * 720 + i * 60, 40, 320 + s * 10, 332, 180 + s)));
     const rows = effortRows(efforts(list));
     expect(rows.map((r) => [r.label, r.watts, r.hr])).toEqual([["7 × 40 s", 320, 180], ["7 × 40 s", 330, 181], ["7 × 40 s", 340, 182]]);
+  });
+  it("labels efforts of different lengths by their length", () => {
+    const e = efforts([effort(0, 60, 224, null), effort(200, 600, 189, null), effort(900, 60, 224, null), effort(1100, 600, 189, null)]);
+    expect(effortRows(e).map((r) => r.label)).toEqual(["1 min", "10 min", "1 min", "10 min"]);
+    expect(effortsTitle(e)).toBe("2 × 10 min and 2 × 1 min");
+  });
+  it("splits sets where the length changes", () => {
+    const list = [effort(0, 360, 240), ...Array.from({ length: 12 }, (_, i) => effort(400 + i * 60, 30, 330))];
+    expect(effortRows(efforts(list)).map((r) => r.label)).toEqual(["6 min", "12 × 30 s"]);
+    expect(effortsTitle(efforts(list))).toBe("6 min and 12 × 30 s");
   });
   it("names efforts of all lengths, and a single one", () => {
     expect(effortsTitle(efforts([effort(0, 200, 300), effort(500, 420, 280)]))).toBe("2 efforts");
