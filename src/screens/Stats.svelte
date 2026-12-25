@@ -6,7 +6,8 @@
 </script>
 
 <script lang="ts">
-  // The Totals view of Progress (D-58): weekly, monthly and yearly totals for a sport and a metric.
+  // The Totals view of Progress (D-58): monthly, yearly and weekly totals for a sport and a metric.
+  // The years picked at the top are the ones the monthly and yearly charts compare.
   // Rust (`analytics_stats`) adds everything up; this lays it out.
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
@@ -83,7 +84,10 @@
     void load();
   }
 
-  const toggle = (y: number) => (toggled = { ...toggled, [y]: !shown(y) });
+  /** The last year left stays: the charts need one. */
+  function toggle(y: number) {
+    if (drawn.length > 1 || !shown(y)) toggled = { ...toggled, [y]: !shown(y) };
+  }
 
   onMount(() => {
     const offSynced = onGarminSynced(() => void load());
@@ -104,23 +108,24 @@
   <div class="controls" style:--cols={stats.filters.length > 3 ? (stats.filters.length === 4 ? 2 : 3) : stats.filters.length}>
     <Segmented label="Sport" options={stats.filters.map((f) => ({ value: f, label: FILTERS[f] }))} value={filter} onchange={pick} />
     <Segmented label="Metric" options={METRICS} value={metric} onchange={(m) => (metric = m)} />
+    <YearChips {years} {colors} {shown} ontoggle={toggle} />
   </div>
 
   <div class="cards" class:stale={loading}>
-    <section class="card wide" aria-label="Weekly">
-      <WeeklyStatsChart sport={filter} weeks={stats.weeks} {metric} {units} />
-    </section>
     <section class="card" aria-label="Monthly">
-      <div class="card-head"><h2>Monthly</h2><YearChips {years} {colors} {shown} ontoggle={toggle} /></div>
+      <h2>Monthly</h2>
       <MonthlyStatsChart months={stats.months} years={drawn} {colors} {metric} {units} {now} />
     </section>
-    <section class="card" aria-label="This year">
-      <div class="card-head"><h2>This year</h2>{#if pace}<span class="pace">{pace}</span>{/if}</div>
+    <section class="card" aria-label="Yearly">
+      <div class="card-head"><h2>Yearly</h2>{#if pace}<span class="pace">{pace}</span>{/if}</div>
       <YearlyStatsCard curves={stats.curves} years={drawn} {colors} {metric} {units} today={now} />
     </section>
-    <section class="card wide" aria-label="Year by year">
+    <section class="card" aria-label="Year by year">
       <h2>Year by year</h2>
       <YearsTable rows={stats.years} {units} />
+    </section>
+    <section class="card" aria-label="Weekly">
+      <WeeklyStatsChart sport={filter} weeks={stats.weeks} {metric} {units} />
     </section>
   </div>
 {:else if !error}
@@ -129,6 +134,11 @@
 
 <style>
   .controls { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.6rem 1rem; margin: 0.5rem 0 1rem; }
+  /* Without room for one row, the years stay under the sport. */
+  @media (max-width: 1000px) {
+    .controls :global(.chips) { order: 1; }
+    .controls :global(.seg:nth-child(2)) { order: 2; }
+  }
   /* On a phone the sports fill even rows of two or three, and the metrics one. */
   @media (max-width: 700px) {
     .controls :global(.seg) { display: grid; flex: 1 0 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -136,12 +146,11 @@
     .controls :global(.seg:first-child button:not(.on)) { border-radius: 14px; }
     .controls :global(.seg button) { padding: 0.4rem 0.5rem; }
   }
-  .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; transition: opacity 0.15s; }
-  .wide { grid-column: 1 / -1; }
+  .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; transition: opacity 0.15s; }
   .cards.stale { opacity: 0.6; }
-  .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; min-height: 44px; margin-bottom: 0.4rem; }
+  .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 1rem; margin-bottom: 0.6rem; }
   .card-head h2 { margin: 0; }
   .pace { color: var(--muted); font-size: 0.92rem; }
   h2 { margin: 0 0 0.6rem; font-size: 1.12rem; }
-  @media (max-width: 900px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+  .controls :global(.chips) { flex: 1 0 100%; }
 </style>

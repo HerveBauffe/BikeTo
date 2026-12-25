@@ -117,7 +117,7 @@ Don't want it? Turn it off in **Settings › Training**.
 <img src="../assets/screenshots/progress.png" alt="Progress" width="260">
 
 - **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good.
-- **Totals**: distance, time and climbing by week, month and year, compared with last year.
+- **Totals**: distance, time and climbing by month, year and week. Pick the years to compare at the top.
 - **Power**: your best power for every duration, and your last 8 weeks next to your best ever for sprints, attacks and climbs. Tap one of the bests at the bottom to open the ride it comes from.
 
 Open a ride to see its chart, its best efforts from 5 seconds to 1 hour coloured by zone, and its average, maximum and time in zones, for power and heart rate.

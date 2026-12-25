@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Year legend of the Stats charts: tap a year to show or hide it.
+  // The years of the Totals charts, with their colours: tap a year to show or hide it.
   let { years, colors, shown, ontoggle }: {
     years: number[];
     colors: Record<number, string>;

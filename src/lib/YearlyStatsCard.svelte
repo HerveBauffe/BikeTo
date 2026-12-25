@@ -20,13 +20,14 @@
   const DAYS = 366;
   /** First day of each month (non-leap). */
   const MONTH_DAYS = [1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335];
-  const H = 150;
   const ML = 68;
   const MR = 14;
   const MT = 10;
   const AXIS = 24;
 
   let width = $state(0);
+  /** Taller where there is room. */
+  const H = $derived(width >= 720 ? 240 : 150);
   let cursor = $state<number | null>(null);
   const at = $derived(cursor ?? today.yearDay);
 

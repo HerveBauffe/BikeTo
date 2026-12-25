@@ -18,11 +18,12 @@
     now: { year: number; month: number };
   } = $props();
 
-  const H = 150;
   const MT = 10;
   const AXIS = 24;
 
   let width = $state(0);
+  /** Taller where there is room. */
+  const H = $derived(width >= 720 ? 240 : 150);
   let cursor = $state<number | null>(null);
   const at = $derived(cursor ?? now.month - 1);
 
