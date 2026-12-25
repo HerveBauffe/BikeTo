@@ -45,12 +45,19 @@ export function go(screen: Screen, replace = false, anchor: string | null = null
   top();
 }
 
+/**
+ * Set by a screen that opens another of its own kind (a ride from a ride, which puts its screen on
+ * the stack twice): shows the one before, or false when there is none left.
+ */
+export const within: { back: (() => boolean) | null } = { back: null };
+
 /** Previous screen, or false when there is none. */
 export function back(): boolean {
   if (!router.stack.length) return false;
   if (blocked(() => back())) return true;
   const prev = router.stack.pop();
   if (!prev) return false;
+  if (prev === router.screen && !within.back?.()) return back();
   // Strength opens from Settings › Training: back to that section.
   router.anchor = prev === "settings" && router.screen === "strength" ? "training" : null;
   router.screen = prev;

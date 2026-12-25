@@ -28,6 +28,7 @@
   import Gear from "./screens/Gear.svelte";
   import Bike from "./screens/Bike.svelte";
   import Component from "./screens/Component.svelte";
+  import { history } from "./lib/stores/activities.svelte";
   import { gear, refreshGear } from "./lib/stores/gear.svelte";
   import { session } from "./lib/stores/session.svelte";
   import { startGarminListeners, onGarminSynced } from "./lib/stores/garmin.svelte";
@@ -89,7 +90,7 @@
       {:else if router.screen === "library"}<Library />
       {:else if router.screen === "settings"}<Settings />
       {:else if router.screen === "summary"}<Summary />
-      {:else if router.screen === "activity"}<Activity />
+      {:else if router.screen === "activity"}{#key history.current?.id}<Activity />{/key}
       {:else if router.screen === "workout"}<Workout />
       {:else if router.screen === "editor"}<Editor />
       {:else if router.screen === "dashboard"}<Dashboard />

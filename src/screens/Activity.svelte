@@ -22,13 +22,15 @@
   import { settings } from "../lib/stores/settings.svelte";
   import RpePicker from "../lib/RpePicker.svelte";
   import { back, reset } from "../lib/stores/router.svelte";
-  import { history, rate, removeActivity, exportFit, fitPath, assignBike, assignSport, replaceActivity } from "../lib/stores/activities.svelte";
+  import { history, rate, removeActivity, exportFit, fitPath, assignBike, assignSport, openActivityId, refreshHistory, replaceActivity } from "../lib/stores/activities.svelte";
   import { garminBadge } from "../lib/garmin";
   import { onGarminSynced } from "../lib/stores/garmin.svelte";
   import { get as getActivity, workoutFit, type ActivityWorkout, type PlannedFit } from "../lib/activities";
   import EffortList from "../lib/EffortList.svelte";
   import StepTable from "../lib/StepTable.svelte";
-  import { rideInsight, type RideInsight } from "../lib/rideInsight";
+  import RideCompare from "../lib/RideCompare.svelte";
+  import RidePicker from "../lib/RidePicker.svelte";
+  import { rideCompare, rideInsight, type Comparison, type RideInsight } from "../lib/rideInsight";
   import { fitSummary, plannedNote, stepRows, targetPieces } from "../lib/workoutFit";
   import { gear, refreshGear } from "../lib/stores/gear.svelte";
   import { RIDE_TYPES, isCycling, rideTypeOfSport, sportOfRideType, type RideType } from "../lib/wear";
@@ -76,6 +78,37 @@
   async function loadInsight(id: string) {
     const i = await rideInsight(id).catch(() => null);
     if (history.current?.id === id) insight = i;
+  }
+
+  // The ride it is compared with: the one Rust finds, or the one picked.
+  let picked = $state<Comparison | null>(null);
+  let picking = $state(false);
+  const comparison = $derived(picked ?? insight?.comparison ?? null);
+  const comparable = $derived(!!a && isCycling(a.sport) && a.avgPowerW != null);
+
+  function openPicker() {
+    picking = true;
+    if (!history.loaded) void refreshHistory();
+  }
+  async function compareWith(other: string) {
+    picking = false;
+    const id = a?.id;
+    if (!id) return;
+    try {
+      const c = await rideCompare(id, other);
+      if (history.current?.id === id) picked = c;
+    } catch (e) {
+      message = String(e);
+    }
+  }
+  const openOther = (id: string) => openActivityId(id).catch((e) => (message = String(e)));
+
+  async function rated(v: number) {
+    if (!a) return;
+    const { id } = a;
+    await rate(id, v);
+    void loadInsight(id);
+    if (picked) void compareWith(picked.then.id);
   }
 
   async function loadDetail(id: string) {
@@ -226,7 +259,7 @@
           <span class="lbar" class:over={bar.extra > 0} aria-hidden="true"><i style:width="{bar.done}%"></i>{#if bar.extra > 0}<i class="extra" class:warn={bar.tooMuch}></i>{/if}</span>
         {:else if !load}<p>Load needs power and your FTP, or heart rate and your maximum.</p>{/if}
       </section>
-      <div class="card effort"><RpePicker compact value={a.rpe} onpick={(v) => rate(a.id, v)} /></div>
+      <div class="card effort"><RpePicker compact value={a.rpe} onpick={rated} /></div>
     </div>
 
     <Tiles label="Figures" items={tiles} />
@@ -259,6 +292,12 @@
 
     {#if insight?.efforts}
       <section class="card" aria-label="Efforts"><EffortList efforts={insight.efforts} ftpW={a.ftpW} /></section>
+    {/if}
+
+    {#if comparison}
+      <section class="card" aria-label="Against another ride"><RideCompare {comparison} onopen={openOther} onpick={openPicker} /></section>
+    {:else if comparable && insight}
+      <button class="compare" onclick={openPicker}>Compare with another ride</button>
     {/if}
 
     <div class="cards">
@@ -306,6 +345,7 @@
     {/if}
   </div>
 
+  {#if picking}<RidePicker ride={a} rides={history.list} onpick={compareWith} onclose={() => (picking = false)} />{/if}
   {#if confirming}
     <Dialog title="Delete this ride?" keep="Keep it" confirm="Delete" danger onclose={() => (confirming = false)} onconfirm={doDelete}>
       <p>{a.name}, {dateTime(a.startTime)}. It leaves your history and your training load. You can't undo this.</p>
@@ -343,6 +383,7 @@
   .plan { margin-left: auto; font-size: 0.9rem; }
   .table { margin-bottom: 18px; }
   .hint { margin-top: 8px; font-size: 0.88rem; }
+  .compare { min-height: 48px; }
   .cards:empty { display: none; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 12px; }
   h3 { margin: 0 0 12px; color: var(--muted); font-size: 0.92rem; font-weight: 600; }

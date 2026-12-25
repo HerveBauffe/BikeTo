@@ -2,7 +2,7 @@
 import * as api from "../activities";
 import type { Activity, PendingRide } from "../activities";
 import { NO_FILTER, type HistoryBy, type HistoryFilter } from "../historyView";
-import { go } from "./router.svelte";
+import { go, router, within } from "./router.svelte";
 import { session } from "./session.svelte";
 import { syncAfterRecovery } from "./sync.svelte";
 
@@ -34,7 +34,20 @@ export async function refreshHistory() {
   history.loaded = true;
 }
 
+/** The rides under the one shown, when a ride was opened from a ride. */
+let under: Activity[] = [];
+within.back = () => {
+  const a = under.pop();
+  if (a) history.current = a;
+  return !!a;
+};
+
 export function openActivity(a: Activity) {
+  if (router.screen === "activity" && history.current && history.current.id !== a.id) {
+    under.push(history.current);
+    router.stack.push("activity");
+    scrollTo(0, 0);
+  } else if (!router.stack.includes("activity")) under = [];
   history.current = a;
   go("activity");
 }
@@ -47,6 +60,7 @@ export async function openActivityId(id: string) {
 /** Replace an activity everywhere it is shown. */
 export function replaceActivity(a: Activity) {
   history.list = history.list.map((x) => (x.id === a.id ? a : x));
+  under = under.map((x) => (x.id === a.id ? a : x));
   if (history.current?.id === a.id) history.current = a;
   if (session.recorded?.activity?.id === a.id) session.recorded = { ...session.recorded, activity: a };
 }
@@ -60,6 +74,7 @@ export async function rate(id: string, rpe: number | null): Promise<Activity> {
 export async function removeActivity(id: string) {
   await api.remove(id);
   history.list = history.list.filter((x) => x.id !== id);
+  under = under.filter((x) => x.id !== id);
   if (history.current?.id === id) history.current = null;
 }
 
