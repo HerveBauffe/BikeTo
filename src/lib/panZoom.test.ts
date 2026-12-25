@@ -4,11 +4,11 @@ import { barWindow, pager, sidewaysPx, swipeDir } from "./panZoom";
 const wheel = (p: Partial<WheelEvent>) => ({ deltaX: 0, deltaY: 0, deltaMode: 0, shiftKey: false, ctrlKey: false, metaKey: false, ...p });
 
 describe("sideways wheel", () => {
-  it("takes a mostly horizontal movement, or Shift and the wheel", () => {
-    expect(sidewaysPx(wheel({ deltaX: 30, deltaY: 4 }))).toBe(30);
+  it("takes a third of a mostly horizontal movement, or of Shift and the wheel", () => {
+    expect(sidewaysPx(wheel({ deltaX: 30, deltaY: 4 }))).toBeCloseTo(10);
     expect(sidewaysPx(wheel({ deltaX: 4, deltaY: 30 }))).toBe(0);
-    expect(sidewaysPx(wheel({ deltaY: -100, shiftKey: true }))).toBe(-100);
-    expect(sidewaysPx(wheel({ deltaX: 3, deltaMode: 1 }))).toBe(48);
+    expect(sidewaysPx(wheel({ deltaY: -100, shiftKey: true }))).toBeCloseTo(-33.3, 1);
+    expect(sidewaysPx(wheel({ deltaX: 3, deltaMode: 1 }))).toBeCloseTo(16);
   });
   it("leaves the zoom alone", () => {
     expect(sidewaysPx(wheel({ deltaX: 30, ctrlKey: true }))).toBe(0);
