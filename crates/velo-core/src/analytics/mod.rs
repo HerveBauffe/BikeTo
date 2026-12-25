@@ -33,8 +33,8 @@ pub use load::{DayLoad, Fitness, FormBand, RestDays, daily_loads, fitness_series
 pub use polarization::{PolarModel, Polarization, polarization};
 pub use power::{CpModel, CurvePoint, critical_power, power_curve};
 pub use ride::{
-    ANALYSIS_VERSION, AnalysisInput, BEST_DURATIONS_S, Best, HrProfile, RideAnalysis, RiderThen, analyze,
-    hr_tss, mean_max,
+    ANALYSIS_VERSION, AnalysisInput, BEST_DURATIONS_S, Best, HrProfile, ProfileStep, RideAnalysis, RideProfile,
+    RiderThen, analyze, hr_tss, mean_max, ride_profile,
 };
 pub use stats::{SportFilter, Stats, stats};
 

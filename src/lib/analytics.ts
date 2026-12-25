@@ -191,6 +191,10 @@ export const dashboard = (rangeDays: number, tz: number = tzOffsetMin()) =>
 export const analyticsStats = (filter: SportFilter, tz: number = tzOffsetMin()) =>
   invoke<Stats>("analytics_stats", { filter, tzOffsetMin: tz });
 export const activityAnalysis = (id: string) => invoke<ActivityAnalysis>("activity_analysis", { id, tzOffsetMin: tzOffsetMin() });
+/** A ride drawn small: power as a fraction of FTP, or heart rate as a share (0–1) of the reserve; `zone` 0 = Z1. */
+export interface RideProfile { fromHr: boolean; steps: ({ level: number; zone: number } | null)[] }
+/** By activity id; rides without a file or data are left out. */
+export const rideProfiles = (ids: string[]) => invoke<Record<string, RideProfile>>("ride_profiles", { ids, tzOffsetMin: tzOffsetMin() });
 /** Open the file picker (multiple `.fit`; Android: system picker) and import. Cancelling gives an empty report. */
 export const importPick = () => invoke<ImportReport>("activity_import_pick");
 /** Store the goals (0 or null clears one). */

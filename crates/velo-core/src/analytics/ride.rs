@@ -207,6 +207,49 @@ pub fn analyze(input: &AnalysisInput) -> RideAnalysis {
     }
 }
 
+/// A ride drawn small: its power, or its heart rate without power, in a few equal steps.
+#[derive(Clone, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RideProfile {
+    /// The steps are heart rate: `level` is then the share of the reserve, `zone` an HR zone.
+    pub from_hr: bool,
+    /// `None` where nothing was recorded.
+    pub steps: Vec<Option<ProfileStep>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileStep {
+    /// Mean power as a fraction of FTP, or heart rate as a fraction (0–1) of the reserve.
+    pub level: f64,
+    /// Zone index, 0 = Z1.
+    pub zone: usize,
+}
+
+/// `None` without power and FTP, nor heart rate and its profile, or when shorter than `steps` seconds.
+pub fn ride_profile(input: &AnalysisInput, steps: usize) -> Option<RideProfile> {
+    let samples = input.samples;
+    if steps == 0 || samples.len() < steps {
+        return None;
+    }
+    let build = |from_hr: bool, value: &dyn Fn(&Sample) -> Option<f64>, step: &dyn Fn(f64) -> ProfileStep| RideProfile {
+        from_hr,
+        steps: (0..steps)
+            .map(|i| {
+                let part = &samples[i * samples.len() / steps..(i + 1) * samples.len() / steps];
+                let (n, sum) = part.iter().filter_map(value).fold((0u32, 0.0), |(n, s), v| (n + 1, s + v));
+                (n > 0).then(|| step(sum / f64::from(n)))
+            })
+            .collect(),
+    };
+    let ftp = input.ftp_w.filter(|f| f.is_finite() && *f > 0.0);
+    if let Some(ftp) = ftp.filter(|_| samples.iter().any(|s| valid_power(s).is_some())) {
+        return Some(build(false, &valid_power, &|w| ProfileStep { level: w / ftp, zone: zone_index(w / ftp) }));
+    }
+    let hr = input.hr.filter(|_| samples.iter().any(|s| valid_hr(s).is_some()))?;
+    Some(build(true, &valid_hr, &|b| ProfileStep { level: hr.hrr(b), zone: hr.zones.zone_index(b, &hr) }))
+}
+
 /// Banister TRIMP rate per second at a heart-rate reserve fraction.
 fn trimp_per_s(hrr: f64) -> f64 {
     hrr * 0.64 * (1.92 * hrr).exp() / 60.0
@@ -387,6 +430,26 @@ mod tests {
             assert_eq!(mean_max(&p, window), best, "{window} s");
         }
         assert_eq!(mean_max(&[], 1), None);
+    }
+
+    #[test]
+    fn small_profile() {
+        let input = |samples, ftp_w, hr| AnalysisInput { samples, ftp_w, hr };
+        // 90 s in 3 steps: 100 W, nothing recorded, then 300 W; FTP 200.
+        let mut s = hold(30, Some(100.0), Some(120));
+        s.extend(hold(30, None, None));
+        s.extend(hold(30, Some(300.0), Some(190)));
+        let p = ride_profile(&input(&s, Some(200.0), Some(HR)), 3).unwrap();
+        assert!(!p.from_hr);
+        assert_eq!(p.steps, [Some(ProfileStep { level: 0.5, zone: 0 }), None, Some(ProfileStep { level: 1.5, zone: 5 })]);
+        // no FTP: heart rate, as a share of the reserve
+        let p = ride_profile(&input(&s, None, Some(HR)), 3).unwrap();
+        assert!(p.from_hr);
+        assert_eq!(p.steps, [Some(ProfileStep { level: 0.5, zone: 0 }), None, Some(ProfileStep { level: 1.0, zone: 4 })]);
+        assert_eq!(ride_profile(&input(&s, None, None), 3), None);
+        assert_eq!(ride_profile(&input(&s[..2], Some(200.0), None), 3), None);
+        // every second is in one step, also when they don't divide evenly
+        assert_eq!(ride_profile(&input(&s[..31], Some(200.0), None), 4).unwrap().steps.len(), 4);
     }
 
     #[test]

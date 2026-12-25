@@ -14,6 +14,7 @@
 use crate::settings;
 use crate::storage::{self, Db};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 use velo_core::activity::{Activity, NewActivity, Source, Sport};
@@ -282,6 +283,37 @@ pub async fn activity_analysis(app: AppHandle, id: String, tz_offset_min: Option
         activity_analysis_for(&app.state::<Db>(), &id)
     })
     .await
+}
+
+/// Steps of a ride's small profile in the Calendar.
+const PROFILE_STEPS: usize = 80;
+
+/// The small profiles of rides, by activity id, read from their FIT files. A ride without a file
+/// or anything to draw is left out, and so are the other sports.
+pub fn ride_profiles_for(db: &Db, ids: &[String], tz: i32) -> Result<HashMap<String, an::RideProfile>, String> {
+    let (acts, th) = {
+        let conn = db.conn();
+        let mut acts = Vec::new();
+        for id in ids {
+            acts.extend(storage::get::<Activity>(&conn, id)?.filter(|a| !a.deleted && a.sport.is_cycling()));
+        }
+        (acts, crate::thresholds::snapshot(&conn))
+    };
+    Ok(acts
+        .iter()
+        .filter_map(|a| {
+            let d = fit_import::decode(&std::fs::read(storage::fit_path(db.dir(), &a.id)).ok()?).ok()?;
+            let (ftp, hr) = th.for_activity(a, tz);
+            // the ride's own FTP first, as on its page
+            let ftp_w = a.ftp_w.or(ftp);
+            Some((a.id.clone(), an::ride_profile(&an::AnalysisInput { samples: &d.samples, ftp_w, hr }, PROFILE_STEPS)?))
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub async fn ride_profiles(app: AppHandle, ids: Vec<String>, tz_offset_min: i32) -> Result<HashMap<String, an::RideProfile>, String> {
+    blocking(app, move |app| ride_profiles_for(&app.state::<Db>(), &ids, tz_offset_min)).await
 }
 
 /// The planned workout lined up with a ride (D-55).
@@ -1320,6 +1352,11 @@ mod tests {
         assert_eq!((r.power.len(), r.hr.len(), r.cadence.len()), (120, 120, 120));
         assert_eq!(r.power[0], Some(200.0));
         assert!(activity_analysis_for(&db, "zz").is_err());
+
+        storage::put(&db.conn(), &app_ride("no-file", T0)).unwrap();
+        let p = ride_profiles_for(&db, &["a".into(), "no-file".into(), "zz".into()], 60).unwrap();
+        assert_eq!(p.keys().collect::<Vec<_>>(), ["a"]);
+        assert_eq!(p["a"].steps.len(), PROFILE_STEPS);
 
         let d = dashboard_for(&db, T0, 60, 42).unwrap();
         assert_eq!(d.base.today, Day::of_ms(T0, 60));

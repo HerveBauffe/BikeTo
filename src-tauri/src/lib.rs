@@ -117,6 +117,7 @@ pub fn run() {
             analytics::analytics_stats,
             analytics::activity_analysis,
             analytics::activity_workout,
+            analytics::ride_profiles,
             analytics::activity_import_pick,
             analytics::goals_set,
             ride::recovery_continue,

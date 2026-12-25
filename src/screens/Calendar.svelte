@@ -5,12 +5,12 @@
   // long-press then drag): it stays where it is put and the plan adapts. Tap an empty day or a date:
   // "Add a workout". Days before today are never a target (Rust refuses them too).
   // Each week ends with its time and load, ridden against planned. On a computer the month fills the
-  // window, and the rides ahead show their profile.
+  // window, and each ride shows its profile: as planned ahead, as ridden once done.
   // The ⋮ menu: new plan, races (D-61), usual week, export, delete (D-48).
   // Router anchors: "history" opens that view, "races" the plan's races.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { innerWidth } from "svelte/reactivity/window";
-  import { dayOf, shiftDay, type Day } from "../lib/analytics";
+  import { dayOf, rideProfiles, shiftDay, type Day, type RideProfile as Ridden } from "../lib/analytics";
   import { backTo, go, router } from "../lib/stores/router.svelte";
   import { library, refreshLibrary } from "../lib/stores/library.svelte";
   import { history, openActivity } from "../lib/stores/activities.svelte";
@@ -37,6 +37,7 @@
   import SessionSheet from "../lib/SessionSheet.svelte";
   import WorkoutPicker from "../lib/WorkoutPicker.svelte";
   import WorkoutProfile from "../lib/WorkoutProfile.svelte";
+  import RideProfile from "../lib/RideProfile.svelte";
   import GroupRideSheet from "../lib/GroupRideSheet.svelte";
   import PlanRacesSheet from "../lib/PlanRacesSheet.svelte";
   import History from "./History.svelte";
@@ -98,6 +99,18 @@
       if (ahead(c) && !isStrength(c.session)) sessionProfile(c.session, library.list).then((p) => { if (live) profiles[c.id] = p; }).catch(() => {});
     }
     return () => { live = false; };
+  });
+  /** The ride a chip stands for, once ridden. */
+  const riddenId = (c: DayChip) => (c.type === "activity" ? c.id : c.status === "done" && !isStrength(c.session) ? c.state?.activityId ?? null : null);
+  /** The rides' profiles by activity id; null = asked for, or nothing to draw. */
+  let ridden = $state.raw<Record<string, Ridden | null>>({});
+  $effect(() => {
+    if (!broad || showHistory) return;
+    const ids = chipsByDay.flat().map(riddenId).filter((id) => id != null);
+    const missing = ids.filter((id) => !(id in untrack(() => ridden)));
+    if (!missing.length) return;
+    ridden = { ...untrack(() => ridden), ...Object.fromEntries(missing.map((id) => [id, null])) };
+    rideProfiles(missing).then((p) => (ridden = { ...ridden, ...p })).catch(() => {});
   });
 
   let loadToken = 0;
@@ -411,7 +424,8 @@
     <span class="mname">{#if lift}<Icon name={s?.status === "done" ? "check" : "watch"} size={14} />{:else}<i style:background={chip.color}></i>{/if}<span class="ctitle">{chip.title}</span></span>
     {#if !lift}
       {#if s?.status !== "missed" && s?.status !== "skipped"}<span class="time">{compactHours(s?.doneMin ?? chip.durationMin)}</span>{/if}
-      {#if broad && s && ahead(s) && profiles[s.id]?.segments.length}{@const p = profiles[s.id]!}<span class="mini"><WorkoutProfile segments={p.segments} durationS={p.durationS} /></span>{/if}
+      {#if broad && s && ahead(s) && profiles[s.id]?.segments.length}{@const p = profiles[s.id]!}<span class="mini"><WorkoutProfile segments={p.segments} durationS={p.durationS} /></span>
+      {:else if broad && ridden[riddenId(chip) ?? ""]}<span class="mini"><RideProfile profile={ridden[riddenId(chip)!]!} /></span>{/if}
       <span class="short">{s?.status === "missed" ? "Missed" : s?.status === "skipped" ? "Skipped" : compactHours(s?.doneMin ?? chip.durationMin)}</span>
       {#if chip.tss != null && s?.status !== "missed" && s?.status !== "skipped"}<span class="stss"><b>{chip.tss}</b> TSS</span>{/if}
       <span class="cmeta">
@@ -619,7 +633,7 @@
   .backbtn { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; }
   .range { font-weight: 600; }
 
-  /* A computer: the four weeks fill the window, each day with its time and the profile of the ride ahead. */
+  /* A computer: the four weeks fill the window, each day with its time and the profile of its ride. */
   @media (min-width: 1200px) {
     .row, .wdrow { grid-template-columns: repeat(7, minmax(0, 1fr)) clamp(168px, 12vw, 220px); }
     .row, .grid { gap: 8px; }
