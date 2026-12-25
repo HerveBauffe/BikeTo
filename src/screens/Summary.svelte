@@ -6,6 +6,7 @@
   import Cog from "../lib/Cog.svelte";
   import Icon from "../lib/Icon.svelte";
   import InfoRow from "../lib/InfoRow.svelte";
+  import RideVerdict from "../lib/RideVerdict.svelte";
   import RpePicker from "../lib/RpePicker.svelte";
   import WorkoutChart from "../lib/WorkoutChart.svelte";
   import { session, leave } from "../lib/stores/session.svelte";
@@ -20,6 +21,7 @@
   import { distance, distanceUnit } from "../lib/settings";
   import { weekLoads } from "../lib/todayView";
   import { maintenanceDone, progressText, type TaskView } from "../lib/wear";
+  import { rideInsight, type Verdict } from "../lib/rideInsight";
   import { fitSummary } from "../lib/workoutFit";
 
   const s = $derived(session.summary);
@@ -37,6 +39,14 @@
   const loads = $derived(cal ? weekLoads(cal, today) : []);
   const left = $derived(week ? Math.max(0, week.plannedTss - week.doneTss) : 0);
 
+  // Asked again once the ride is rated: the effort is part of it.
+  let verdict = $state<Verdict | null>(null);
+  const loadVerdict = (id: string) => rideInsight(id).then((i) => (verdict = i.verdict)).catch(() => (verdict = null));
+  async function rated(id: string, rpe: number) {
+    await rate(id, rpe);
+    void loadVerdict(id);
+  }
+
   let estimate = $state<FtpEstimate | null>(null);
   let ftpNote = $state<string | null>(null);
   let estimatedFor: string | null = null;
@@ -45,6 +55,7 @@
     if (!id || estimatedFor === id) return;
     estimatedFor = id;
     activityFtpEstimate(id).then((e) => (estimate = e)).catch(() => (estimate = null));
+    void loadVerdict(id);
     workoutFit(id).then((f) => (planned = f.workout)).catch(() => (planned = null));
     const days = weekDays(today);
     calendarRange(days[0], days[6]).then((c) => (cal = c)).catch(() => (cal = null));
@@ -119,7 +130,9 @@
       {/if}
     </section>
 
-    <section class="block"><RpePicker value={activity.rpe} onpick={(v) => rate(activity.id, v)} /></section>
+    {#if verdict}<section class="block" aria-label="In short"><RideVerdict {verdict} /></section>{/if}
+
+    <section class="block"><RpePicker value={activity.rpe} onpick={(v) => rated(activity.id, v)} /></section>
 
     {#if estimate}
       <div class="ftp" role="group" aria-label="Estimated FTP">

@@ -30,6 +30,7 @@
   import StepTable from "../lib/StepTable.svelte";
   import RideCompare from "../lib/RideCompare.svelte";
   import RidePicker from "../lib/RidePicker.svelte";
+  import RideVerdict from "../lib/RideVerdict.svelte";
   import { rideCompare, rideInsight, type Comparison, type RideInsight } from "../lib/rideInsight";
   import { fitSummary, plannedNote, stepRows, targetPieces } from "../lib/workoutFit";
   import { gear, refreshGear } from "../lib/stores/gear.svelte";
@@ -250,6 +251,7 @@
   {#if message}<p class="msg muted">{message}</p>{/if}
 
   <div class="page">
+    {#if insight?.verdict}<section class="card" aria-label="In short"><RideVerdict verdict={insight.verdict} /></section>{/if}
     <div class="pair">
       <section class="load" aria-label="Load">
         <p class="hero"><b>{load ? Math.round(load.value) : "—"}</b>
