@@ -5,6 +5,8 @@
 //! - [`load`]: daily load series, CTL/ATL/TSB, Form %, monotony/strain, rest days.
 //! - [`polarization`], [`power`] (curve, CP/W′), [`goals`].
 //! - [`efforts`]: the hard efforts of a ride; [`aerobic`]: watts for a given heart rate.
+//! - [`compare`]: a ride against an earlier one alike; [`verdict`]: a ride in a sentence.
+//! - [`block`]: a finished training block, reviewed.
 //! - [`insight`]: each load metric judged against its optimal range (D-57).
 //! - [`stats`]: weekly, monthly and yearly totals (D-58).
 //! - [`watch_hr`]: the watch's heart rate for a ride recorded without a strap (D-42).
@@ -14,6 +16,8 @@
 //! only contributed ideas (the band thresholds), no code.
 
 pub mod aerobic;
+pub mod block;
+pub mod compare;
 pub mod dashboard;
 pub mod day;
 pub mod efforts;
@@ -26,6 +30,7 @@ pub mod power;
 pub mod workout_fit;
 pub mod ride;
 pub mod stats;
+pub mod verdict;
 pub mod watch_hr;
 
 pub use dashboard::{Dashboard, FormNow, WeekSummary, dashboard};

@@ -5,6 +5,7 @@ mod devices;
 mod editor;
 mod garmin;
 mod gateway;
+mod insights;
 mod library;
 mod phone;
 mod plan;
@@ -118,6 +119,10 @@ pub fn run() {
             analytics::activity_analysis,
             analytics::activity_workout,
             analytics::ride_profiles,
+            insights::ride_insight,
+            insights::ride_compare,
+            insights::power_curve_period,
+            insights::block_reviews,
             analytics::activity_import_pick,
             analytics::goals_set,
             ride::recovery_continue,

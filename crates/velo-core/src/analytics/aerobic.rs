@@ -19,7 +19,7 @@ const LAG_S: usize = 30;
 /// A steady piece's normalized power is at most this much over its mean.
 const STEADY: f64 = 1.06;
 /// Its heart rate, as a share of the threshold heart rate: Z2, a little either side.
-const HR_BAND: (f64, f64) = (0.75, 0.95);
+const HR_BAND: (f64, f64) = (0.72, 0.90);
 /// Pieces needed for a figure.
 const MIN_PIECES: usize = 4;
 
@@ -46,7 +46,7 @@ pub struct Aerobic {
     pub bpm: u32,
     /// Weekly over the last year, today last.
     pub points: Vec<AerobicPoint>,
-    /// Where most of the recent rides were.
+    /// Where the figure is from: indoors when it can be, where wind and stops don't count.
     pub indoors: bool,
     pub now_w: f64,
     /// The same place a year ago, else as far back as there is a figure (8 weeks at least).
@@ -55,7 +55,7 @@ pub struct Aerobic {
 
 /// The heart rate the figures are given for: middle of Z2, to the nearest 5.
 pub fn reference_bpm(hr: &HrProfile) -> u32 {
-    ((0.85 * hr.lthr_bpm / 5.0).round() * 5.0) as u32
+    ((0.80 * hr.lthr_bpm / 5.0).round() * 5.0) as u32
 }
 
 /// The median watts per beat of the rides in the six weeks up to `day` (included), indoors
@@ -84,13 +84,7 @@ pub fn trend(acts: &[Activity], tz_offset_min: i32, today: Day, hr: &HrProfile) 
         .map(|date| AerobicPoint { date, indoor: at(date, true), outdoor: at(date, false) })
         .collect();
     let last = points.last()?;
-    let rides = |indoors| ratios(acts, tz_offset_min, today, indoors, None).len();
-    let indoors = match (last.indoor, last.outdoor) {
-        (Some(_), Some(_)) => rides(true) >= rides(false),
-        (Some(_), None) => true,
-        (None, Some(_)) => false,
-        (None, None) => return None,
-    };
+    let indoors = last.indoor.is_some();
     let of = |p: &AerobicPoint| if indoors { p.indoor } else { p.outdoor };
     let before = points
         .iter()
@@ -141,7 +135,7 @@ mod tests {
     fn ride(s: usize, watts: impl Fn(usize) -> f64, bpm: Option<u8>) -> Option<f64> {
         let samples: Vec<Sample> = (0..s).map(|t| sample(Some(watts(t)), bpm)).collect();
         let power: Vec<f64> = (0..s).map(watts).collect();
-        let hr = HrProfile { max_bpm: 200.0, resting_bpm: 50.0, lthr_bpm: 176.0, ..Default::default() };
+        let hr = HrProfile { max_bpm: 200.0, resting_bpm: 50.0, lthr_bpm: 188.0, ..Default::default() };
         steady_ratio(&power, &samples, &hr)
     }
 
@@ -163,7 +157,7 @@ mod tests {
     #[test]
     fn a_year_indoors_and_outdoors() {
         let today = d("2026-12-25");
-        let hr = HrProfile { max_bpm: 200.0, resting_bpm: 50.0, lthr_bpm: 176.0, ..Default::default() };
+        let hr = HrProfile { max_bpm: 200.0, resting_bpm: 50.0, lthr_bpm: 188.0, ..Default::default() };
         let mut acts = Vec::new();
         for i in 0..4 {
             acts.push(rode(&format!("old{i}"), today.shift(-364 - i), Sport::IndoorCycling, 1.1));

@@ -85,6 +85,11 @@ impl Efforts {
         (!list.is_empty()).then_some(Efforts { source, list, main })
     }
 
+    /// A set of repeated efforts, not a few long ones found on the road.
+    pub fn is_set(&self) -> bool {
+        self.source != EffortSource::Power || self.main.len() >= REGULAR_MIN
+    }
+
     /// The main set in short; `None` when fewer than two of its efforts were ridden.
     pub fn reps(&self, ftp_w: f64) -> Option<Reps> {
         let main: Vec<(&Effort, f64)> =
@@ -182,8 +187,9 @@ pub fn from_plan(segments: &[Segment], fit: &WorkoutFit, power: &[f64], hr: &[Op
 }
 
 /// The efforts of a ride without a plan: its laps when they alternate hard and easy, else
-/// its power. `None` when nothing stands out.
-pub fn find(power: &[f64], hr: &[Option<f64>], laps: &[Lap], ftp_w: f64) -> Option<Efforts> {
+/// its power. Outdoors the road makes patterns of its own, so there the power only gives the
+/// long efforts. `None` when nothing stands out.
+pub fn find(power: &[f64], hr: &[Option<f64>], laps: &[Lap], ftp_w: f64, outdoors: bool) -> Option<Efforts> {
     if ftp_w <= 0.0 || power.is_empty() {
         return None;
     }
@@ -195,7 +201,7 @@ pub fn find(power: &[f64], hr: &[Option<f64>], laps: &[Lap], ftp_w: f64) -> Opti
         return build(EffortSource::Laps, by_laps);
     }
     let found = surges(power, ftp_w);
-    if is_regular(&found) {
+    if !outdoors && is_regular(&found) {
         return build(EffortSource::Power, found);
     }
     build(EffortSource::Power, found.into_iter().filter(|(a, b)| b - a >= LONG_S).collect())
@@ -294,7 +300,7 @@ mod tests {
     }
 
     fn found(power: &[f64], laps: &[Lap]) -> Option<Efforts> {
-        find(power, &vec![Some(150.0); power.len()], laps, FTP)
+        find(power, &vec![Some(150.0); power.len()], laps, FTP, false)
     }
 
     fn reps_of(on: usize, w: f64, off: usize, n: usize) -> Vec<(usize, f64)> {
@@ -322,9 +328,11 @@ mod tests {
         let e = found(&mixed, &[]).unwrap();
         assert_eq!(e.list.len(), 1);
         assert!(close(e.list[0].avg_w.unwrap(), 240.0, 3.0));
-        assert_eq!(e.reps(FTP), None);
+        assert_eq!((e.reps(FTP), e.is_set()), (None, false));
+        // Outdoors, short efforts alike are the road's.
+        assert_eq!(find(&ride(&reps_of(40, 290.0, 20, 7)), &[], &[], FTP, true), None);
         assert_eq!(found(&[], &[]), None);
-        assert_eq!(find(&[300.0; 600], &[], &[], 0.0), None);
+        assert_eq!(find(&[300.0; 600], &[], &[], 0.0, false), None);
     }
 
     #[test]

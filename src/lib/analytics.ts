@@ -130,7 +130,29 @@ export interface Dashboard {
   projection: Fitness[];
   /** The active plan's weeks among `weeks`: their TSS targets; for the current one, ridden + still to ride. */
   plannedWeeks: PlannedWeekTss[];
+  /** Watts for a given heart rate over the last year; null without enough steady rides. */
+  aerobic: Aerobic | null;
+  /** Best power fresh and once tired, over the last year; null with too few long rides. */
+  fatigue: Fatigue | null;
+  /** The years with power, newest first. */
+  curveYears: number[];
 }
+
+/** W at `Aerobic.bpm` over the six weeks up to `date`; null with under 3 rides. */
+export interface AerobicPoint { date: Day; indoor: number | null; outdoor: number | null }
+export interface Aerobic {
+  bpm: number;
+  /** Weekly over the last year, today last. */
+  points: AerobicPoint[];
+  /** Where `nowW` and `before` are from. */
+  indoors: boolean;
+  nowW: number;
+  /** A year ago, else as far back as there is a figure. */
+  before: [Day, number] | null;
+}
+export interface FatigueRow { durationS: number; freshW: number; after1000W: number; after1500W: number | null }
+/** `rides` = those past 1,000 kJ; `minutes` = the time 1,000 kJ usually takes. */
+export interface Fatigue { rows: FatigueRow[]; rides: number; minutes: number }
 
 /** Planned TSS of one week (Monday `start`). */
 export interface PlannedWeekTss { start: Day; tss: number }

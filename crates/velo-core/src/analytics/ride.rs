@@ -220,7 +220,7 @@ pub fn analyze(input: &AnalysisInput) -> RideAnalysis {
         reps: ftp.and_then(|f| {
             let hr: Vec<Option<f64>> = samples.iter().map(valid_hr).collect();
             // a couple of long efforts in an outdoor ride are no set
-            efforts::find(&power, &hr, &[], f).filter(|e| e.main.len() >= 3)?.reps(f)
+            efforts::find(&power, &hr, &[], f, false).filter(|e| e.is_set())?.reps(f)
         }),
         aerobic: input.hr.and_then(|hr| steady_ratio(&power, samples, &hr)),
         bests_after_1000: bests_after(&power, 1000.0),
