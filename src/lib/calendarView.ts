@@ -44,6 +44,8 @@ export type DayChip =
       id: string;
       title: string;
       durationMin: number;
+      /** Time ridden, once done; null before. */
+      doneMin: number | null;
       /** null for strength until it is done. */
       tss: number | null;
       /** A done ride's target, to compare with; null for the others. */
@@ -68,11 +70,13 @@ export function dayChips(
   const sessions: DayChip[] = sessionsOn(cal, day).sort((a, b) => Number(isStrength(a.session)) - Number(isStrength(b.session))).map(({ session: s, state }) => {
     const status = state?.status ?? "planned";
     const cat = s.kind.type === "library" ? categoryOf(s.kind.workoutId) : null;
+    const ride = status === "done" ? cal.activities.find((a) => a.id === state?.activityId) : undefined;
     return {
       type: "session",
       id: s.id,
       title: s.title,
       durationMin: s.durationMin,
+      doneMin: ride ? Math.round(ride.movingS / 60) : null,
       tss: isStrength(s) && state?.doneTss == null ? null : Math.round(state?.doneTss ?? s.targetTss),
       plannedTss: status === "done" && state?.doneTss != null && !isStrength(s) && s.targetTss > 0 ? Math.round(s.targetTss) : null,
       color: sessionColor(s.kind, cat),
@@ -100,21 +104,22 @@ export interface LoadBar {
   /** Shares of the bar (%): the planned load ridden, then what went over it. */
   done: number;
   extra: number;
-  /** "+16", "−9", "±0". */
+  /** "+16", "−9", "±0"; "+1h10" for times. */
   diff: string;
   /** More than 10 % over. */
   tooMuch: boolean;
 }
 
 /** Ridden against planned: the bar is full when the plan is met and part-filled under it. Over it, the
- *  whole bar is the load ridden: the planned part shrinks and the extra fills the rest. */
-export function loadBar(done: number, planned: number): LoadBar {
+ *  whole bar is the load ridden: the planned part shrinks and the extra fills the rest. The same goes
+ *  for time, in minutes, with `text` = `compactHours`. */
+export function loadBar(done: number, planned: number, text: (v: number) => string = String): LoadBar {
   const d = Math.round(done) - Math.round(planned);
   const top = Math.max(done, planned, 1);
   return {
     done: (Math.min(done, planned) / top) * 100,
     extra: (Math.max(0, done - planned) / top) * 100,
-    diff: d === 0 ? "±0" : d > 0 ? `+${d}` : `−${-d}`,
+    diff: d === 0 ? "±0" : d > 0 ? `+${text(d)}` : `−${text(-d)}`,
     tooMuch: done > planned * 1.1,
   };
 }

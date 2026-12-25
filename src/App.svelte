@@ -112,6 +112,8 @@
   .shell { padding: calc(1.75rem + var(--safe-t)) calc(2rem + var(--safe-r)) calc(var(--nav-h) + 2rem + var(--safe-b)) calc(var(--nav-w) + 2rem); }
   .shell.full { padding: calc(1.75rem + var(--safe-t)) 2rem calc(2rem + var(--safe-b)); }
   main { max-width: 1200px; margin: 0 auto; }
+  /* The month takes the whole window: seven days and a week's totals side by side. */
+  main:has(> :global(.month)) { max-width: 1920px; }
   main > :global(:first-child), main > :global(:first-child > h1:first-child) { margin-top: 0; }
   @media (max-height: 499px) { .shell { padding-top: calc(0.5rem + var(--safe-t)); } }
   @media (max-width: 839px) { .shell { padding: calc(0.75rem + var(--safe-t)) 1rem calc(var(--nav-h) + 1.5rem); }

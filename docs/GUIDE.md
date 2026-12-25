@@ -35,6 +35,8 @@ When life gets in the way, **Change** on a session lets you pick less time, anot
 
 The calendar icon opens the month, where you can drag sessions around, and the history of all your rides. You can also add a group ride there, and the plan works around it.
 
+On a computer the month fills the window. Each week ends with your time and your load, ridden against planned, and the rides ahead show their profile.
+
 ## Riding
 
 <img src="../assets/screenshots/ride.png" alt="Riding a workout" width="260">

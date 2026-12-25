@@ -4,9 +4,12 @@
   // (tap: the activity). Tap a chip: its sheet; drag it to another day (mouse: drag; touch:
   // long-press then drag): it stays where it is put and the plan adapts. Tap an empty day or a date:
   // "Add a workout". Days before today are never a target (Rust refuses them too).
+  // Each week ends with its time and load, ridden against planned. On a computer the month fills the
+  // window, and the rides ahead show their profile.
   // The ⋮ menu: new plan, races (D-61), usual week, export, delete (D-48).
   // Router anchors: "history" opens that view, "races" the plan's races.
   import { onMount, tick } from "svelte";
+  import { innerWidth } from "svelte/reactivity/window";
   import { dayOf, shiftDay, type Day } from "../lib/analytics";
   import { backTo, go, router } from "../lib/stores/router.svelte";
   import { library, refreshLibrary } from "../lib/stores/library.svelte";
@@ -22,6 +25,7 @@
     viewTotals, weekTotals, LONG_PRESS_MS, type CellRect, type DayChip,
   } from "../lib/calendarView";
   import { hoursLabel, longDate } from "../lib/dashboardView";
+  import { sessionProfile, type SessionProfile } from "../lib/sessionProfile";
   import { isStrength } from "../lib/strength";
   import { emptyDayLabel, slotText } from "../lib/weekPlanner";
   import Icon from "../lib/Icon.svelte";
@@ -31,6 +35,7 @@
   import Segmented from "../lib/Segmented.svelte";
   import SessionSheet from "../lib/SessionSheet.svelte";
   import WorkoutPicker from "../lib/WorkoutPicker.svelte";
+  import WorkoutProfile from "../lib/WorkoutProfile.svelte";
   import GroupRideSheet from "../lib/GroupRideSheet.svelte";
   import PlanRacesSheet from "../lib/PlanRacesSheet.svelte";
   import History from "./History.svelte";
@@ -81,6 +86,18 @@
   const sheetPhase = $derived(
     sheetItem ? cal?.weeks.find((w) => w.start === weekStartOf(sheetItem.session.date))?.phase ?? null : null,
   );
+
+  /** A computer's window: room for the rides' profiles. */
+  const broad = $derived((innerWidth.current ?? 0) >= 1200);
+  let profiles = $state<Record<string, SessionProfile | null>>({});
+  $effect(() => {
+    if (!broad || showHistory) return;
+    let live = true;
+    for (const c of chipsByDay.flat()) {
+      if (ahead(c) && !isStrength(c.session)) sessionProfile(c.session, library.list).then((p) => { if (live) profiles[c.id] = p; }).catch(() => {});
+    }
+    return () => { live = false; };
+  });
 
   let loadToken = 0;
   async function load() {
@@ -357,8 +374,8 @@
     { label: "Export plan (.zwo)", disabled: !plan, onclick: exportPlan },
     { label: "Delete plan…", disabled: !plan, danger: true, onclick: askDelete },
   ]);
+  const ahead = (c: DayChip): c is Extract<DayChip, { type: "session" }> => c.type === "session" && (c.status === "planned" || c.status === "today");
   const isDoneRide = (c: DayChip) => (c.type === "activity" ? true : c.status === "done" && !isStrength(c.session));
-  const pct = (done: number, planned: number) => (planned > 0 ? Math.min(100, (done / planned) * 100) : 0);
 </script>
 
 {#snippet dayHead(d: Day, i: number)}
@@ -378,7 +395,9 @@
     onpointerdown={(e) => onChipDown(e, chip, d)} onclick={(e) => onChip(e, chip, d)} oncontextmenu={(e) => e.preventDefault()}>
     <span class="mname">{#if lift}<Icon name={s?.status === "done" ? "check" : "watch"} size={14} />{:else}<i style:background={chip.color}></i>{/if}<span class="ctitle">{chip.title}</span></span>
     {#if !lift}
-      <span class="short">{s?.status === "missed" ? "Missed" : s?.status === "skipped" ? "Skipped" : compactHours(chip.durationMin)}</span>
+      {#if s?.status !== "missed" && s?.status !== "skipped"}<span class="time">{compactHours(s?.doneMin ?? chip.durationMin)}</span>{/if}
+      {#if broad && s && ahead(s) && profiles[s.id]?.segments.length}{@const p = profiles[s.id]!}<span class="mini"><WorkoutProfile segments={p.segments} durationS={p.durationS} /></span>{/if}
+      <span class="short">{s?.status === "missed" ? "Missed" : s?.status === "skipped" ? "Skipped" : compactHours(s?.doneMin ?? chip.durationMin)}</span>
       {#if chip.tss != null && s?.status !== "missed" && s?.status !== "skipped"}<span class="stss"><b>{chip.tss}</b> TSS</span>{/if}
       <span class="cmeta">
         {#if s?.plannedTss != null && s.tss != null}<LoadBar done={s.tss} planned={s.plannedTss} />
@@ -389,6 +408,13 @@
       </span>
     {/if}
   </button>
+{/snippet}
+
+<!-- A week's time or load: ridden of planned with its bar; what is planned alone, or ridden alone. -->
+{#snippet sum(done: number, planned: number, text: (v: number) => string, unit: string, when: "past" | "now" | "ahead")}
+  {#if when === "ahead" && planned}<span class="plain"><b>{text(planned)}</b> {unit} planned</span>
+  {:else if planned}<span title={when === "now" ? "Ridden, of what the week will come to" : "Ridden, of the plan"}><LoadBar {done} {planned} {text} {unit} diff={when !== "now"} /></span>
+  {:else if done}<span class="plain"><b>{text(done)}</b> {unit}</span>{/if}
 {/snippet}
 
 <div class="page" class:month={!showHistory} class:dragging={!!drag}>
@@ -403,7 +429,8 @@
       </div>
       <span class="range" aria-live="polite">
         {#if totalsShown}
-          <span class="muted" title={`${compactHours(totalsShown.doneMin)}${totalsShown.plannedMin ? ` of ${compactHours(totalsShown.plannedMin)}` : ""}`}>{Math.round(totalsShown.doneTss)}{totalsShown.plannedTss ? ` of ${Math.round(totalsShown.plannedTss)}` : ""} TSS</span>
+          {@const time = `${compactHours(totalsShown.doneMin)}${totalsShown.plannedMin ? ` of ${compactHours(totalsShown.plannedMin)}` : ""}`}
+          <span class="muted" title={time}><span class="hrs">{`${time}, `}</span>{Math.round(totalsShown.doneTss)}{totalsShown.plannedTss ? ` of ${Math.round(totalsShown.plannedTss)}` : ""} TSS</span>
         {/if}
       </span>
     {/if}
@@ -450,10 +477,11 @@
         {/each}
         {#if totals[r]}
           {@const t = totals[r]}
+          {@const when = t.current ? "now" : row[0] > today ? "ahead" : "past"}
           <div class="wtot">
             {#if t.week}<span class="phase">{PHASE_LABELS[t.week.phase]}, week {t.week.index}</span>{/if}
-            {#if t.doneTss || t.plannedTss}<span title={t.current ? "TSS ridden, of what the week will come to" : "TSS ridden, of the plan"}><b>{Math.round(t.doneTss)}</b> <span class="muted">{t.plannedTss ? `of ${Math.round(t.plannedTss)}` : "TSS"}</span></span>{/if}
-            {#if t.plannedTss}<span class="track" aria-hidden="true"><i style:width={`${pct(t.doneTss, t.plannedTss)}%`}></i></span>{/if}
+            {@render sum(t.doneMin, t.plannedMin, compactHours, "", when)}
+            {@render sum(t.doneTss, t.plannedTss, (v) => String(Math.round(v)), "TSS", when)}
           </div>
         {/if}
       </div>
@@ -504,10 +532,6 @@
   .empty.card { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 12px; }
   .empty.card div { display: flex; flex-direction: column; gap: 0.25rem; max-width: 46rem; }
   .empty.card button { min-height: 52px; }
-
-  .track { width: 180px; height: 8px; border-radius: 4px; background: var(--highest); overflow: hidden; }
-  .track i { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
-
 
   .grid { display: flex; flex-direction: column; gap: 4px; }
   .grid.stale { opacity: 0.75; transition: opacity 0.2s; }
@@ -562,24 +586,48 @@
   .mname i { flex: none; width: 5px; height: 16px; border-radius: 2.5px; filter: var(--zone-filter); }
   .mchip .ctitle { display: block; min-width: 0; font-size: 0.82rem; white-space: nowrap; text-overflow: ellipsis; }
   .mchip .cmeta { font-size: 0.78rem; }
-  .wtot { display: flex; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 10px 0 0 8px; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
-  .wtot b { font-size: 1.12rem; font-weight: 700; }
-  .wtot .track { width: 100%; margin-top: 2px; }
+  .wtot { display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; min-width: 0; padding: 10px 0 0 8px; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+  .plain { color: var(--muted); }
+  .plain b { font-size: 1.06rem; font-weight: 700; color: var(--text); }
   .phase { font-size: 0.82rem; font-weight: 600; }
-
+  .hrs, .time { display: none; }
 
   @media (max-width: 960px) {
     .chip { padding-inline: 5px; }
     .dhead { padding-inline: 5px; }
     .ctitle { font-size: 0.8rem; }
     .cmeta, .hint { font-size: 0.75rem; }
-    .track { width: 100px; }
-    .row, .wdrow { grid-template-columns: repeat(7, minmax(0, 1fr)) 76px; }
+    .row, .wdrow { grid-template-columns: repeat(7, minmax(0, 1fr)) 96px; }
     .mname i { display: none; }
   }
   .short, .stss { display: none; }
   .backbtn { display: grid; place-items: center; width: 48px; height: 48px; padding: 0; }
   .range { font-weight: 600; }
+
+  /* A computer: the four weeks fill the window, each day with its time and the profile of the ride ahead. */
+  @media (min-width: 1200px) {
+    .row, .wdrow { grid-template-columns: repeat(7, minmax(0, 1fr)) clamp(168px, 12vw, 220px); }
+    .row, .grid { gap: 8px; }
+    .cell { min-height: 124px; padding: 6px; }
+    .wtot { gap: 14px; padding: 10px 4px 0 14px; }
+    .phase { font-size: 0.94rem; }
+    .hrs { display: inline; }
+    .mname { align-items: flex-start; }
+    .mname i { margin-top: 2px; }
+    .mchip .ctitle { display: -webkit-box; font-size: 0.92rem; white-space: normal; }
+    .lift .mname { align-items: center; }
+    .mchip .cmeta { font-size: 0.86rem; }
+    .time { display: block; color: var(--muted); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+    .done .time { color: inherit; }
+    .mini { flex: 0 1 44px; min-height: 0; margin: 4px 0; pointer-events: none; }
+  }
+  @media (min-width: 1200px) and (max-height: 899px) { .mini { flex-basis: 28px; margin: 2px 0; } }
+  @media (max-width: 1199px) { .wtot :global(.diff) { display: none; } }
+  @media (min-width: 1200px) and (min-height: 700px) {
+    .month { display: flex; flex-direction: column; min-height: calc(100dvh - var(--safe-t) - 1.75rem - 2rem); }
+    .month .grid { flex: 1; }
+    .month .row { flex: 1 0 0; }
+  }
 
   /* A phone: seven narrow columns, no weekly totals (they are on Today); a chip is its colour and time. */
   @media (max-width: 599px) {

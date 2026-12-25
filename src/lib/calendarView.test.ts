@@ -80,6 +80,7 @@ describe("chips", () => {
     if (a.type !== "session" || b.type !== "session" || r.type !== "activity") throw new Error("types");
     expect([a.plannedTss, b.plannedTss]).toEqual([Math.round(a.session.targetTss), null]);
     expect([a.icon, a.tss, a.movedFrom, a.movable, a.color]).toEqual(["✓", 65, "Mon", false, SWEET_SPOT_COLOR]);
+    expect([a.doneMin, b.doneMin]).toEqual([60, null]);
     expect([b.icon, b.eased, b.movable, b.color, b.tss]).toEqual(["✕", true, true, ZONES[4].color, 70]);
     expect([r.id, r.title, r.tss, r.durationMin, r.color]).toEqual(["R2", "Activity", null, 31, ACTIVITY_COLOR]);
     expect(dayChips(cal, "2026-11-25")).toEqual([]);
@@ -219,5 +220,9 @@ describe("loadBar", () => {
     expect(b.done + b.extra).toBeCloseTo(100);
     expect([Math.round(b.done), b.diff, b.tooMuch]).toEqual([85, "+16", true]);
     expect(loadBar(98, 96).tooMuch).toBe(false);
+  });
+  it("compares times too", () => {
+    expect(loadBar(384, 255, compactHours).diff).toBe("+2h09");
+    expect(loadBar(90, 120, compactHours).diff).toBe("−30m");
   });
 });

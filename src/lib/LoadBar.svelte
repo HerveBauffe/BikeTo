@@ -1,13 +1,16 @@
 <script lang="ts">
   // "106 of 90 TSS +16" over its bar: ridden against planned (see `loadBar`). Takes the colour around it.
+  // Time works the same, in minutes: "4h20 of 9h". Without `diff`, the week is still under way.
   import { loadBar } from "./calendarView";
 
-  let { done, planned }: { done: number; planned: number } = $props();
-  const b = $derived(loadBar(done, planned));
+  let { done, planned, unit = "TSS", text = (v) => String(Math.round(v)), diff = true }: {
+    done: number; planned: number; unit?: string; text?: (v: number) => string; diff?: boolean;
+  } = $props();
+  const b = $derived(loadBar(done, planned, text));
 </script>
 
 <span class="load">
-  <span class="line"><b>{Math.round(done)}</b><span class="of">of {Math.round(planned)}<span class="unit">&nbsp;TSS</span></span><b class="diff" class:warn={b.tooMuch}>{b.diff}</b></span>
+  <span class="line"><b>{text(done)}</b><span class="of">of {text(planned)}{#if unit}<span class="unit">&nbsp;{unit}</span>{/if}</span>{#if diff}<b class="diff" class:warn={b.tooMuch}>{b.diff}</b>{/if}</span>
   <span class="bar" class:over={b.extra > 0} aria-hidden="true"><i style:width="{b.done}%"></i>{#if b.extra > 0}<i class="extra" class:warn={b.tooMuch}></i>{/if}</span>
 </span>
 
