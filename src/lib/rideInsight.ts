@@ -59,6 +59,26 @@ export function effortRows(e: Efforts): EffortRow[] {
   });
 }
 
+/** How full a row's bar is (0 to 1): the planned power fills it, or the strongest row without a plan. */
+export function effortFill(r: EffortRow, rows: EffortRow[]): number {
+  if (r.watts == null) return 0;
+  return Math.min(1, r.watts / Math.max(1, r.target ?? Math.max(...rows.map((x) => x.watts ?? 0))));
+}
+
+/** The watts over or under the plan: "+12 W", "−33 W", "0 W"; null without a plan. */
+export function effortDiff(r: EffortRow): string | null {
+  if (r.watts == null || r.target == null) return null;
+  const d = Math.round(r.watts) - Math.round(r.target);
+  return `${d > 0 ? "+" : d < 0 ? "−" : ""}${Math.abs(d)} W`;
+}
+
+/** What a full bar stands for. */
+export function effortsNote(rows: EffortRow[]): string | null {
+  const targets = new Set(rows.flatMap((r) => (r.target == null ? [] : [Math.round(r.target)])));
+  if (targets.size) return `A full bar is the planned ${targets.size === 1 ? `${[...targets][0]} W` : "power"}`;
+  return rows.length > 1 ? "A full bar is the strongest one" : null;
+}
+
 /** "6 × 3 min", "3 efforts" when their lengths differ, "1 effort of 20 min". */
 export function effortsTitle(e: Efforts): string {
   const main = e.main.map((i) => e.list[i]);

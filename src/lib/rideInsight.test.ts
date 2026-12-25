@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { effortLength, effortRows, effortsTitle, isUnder, type Effort, type Efforts } from "./rideInsight";
+import { effortDiff, effortFill, effortLength, effortRows, effortsNote, effortsTitle, isUnder, type Effort, type Efforts } from "./rideInsight";
 
 const effort = (start: number, s: number, avgW: number | null, targetW: number | null = 320, maxHr: number | null = 188): Effort =>
   ({ start, end: start + (avgW == null ? 0 : s), riddenS: avgW == null ? 0 : s, plannedS: s, avgW, targetW, maxHr });
@@ -23,6 +23,14 @@ describe("efforts", () => {
   it("names efforts of all lengths, and a single one", () => {
     expect(effortsTitle(efforts([effort(0, 200, 300), effort(500, 420, 280)]))).toBe("2 efforts");
     expect(effortsTitle(efforts([effort(0, 1200, 280)]))).toBe("1 effort of 20 min");
+  });
+  it("fills the bar at the plan, and says the difference", () => {
+    const rows = effortRows(efforts([effort(0, 180, 320), effort(400, 180, 288), effort(800, 180, 332), effort(1200, 180, null)]));
+    expect(rows.map((r) => [effortFill(r, rows), effortDiff(r)])).toEqual([[1, "0 W"], [0.9, "−32 W"], [1, "+12 W"], [0, null]]);
+    expect(effortsNote(rows)).toBe("A full bar is the planned 320 W");
+    const free = effortRows(efforts([effort(0, 180, 300, null), effort(400, 180, 240, null)]));
+    expect(free.map((r) => [effortFill(r, free), effortDiff(r)])).toEqual([[1, null], [0.8, null]]);
+    expect(effortsNote(free)).toBe("A full bar is the strongest one");
   });
   it("judges as the step table", () => {
     expect([isUnder(311, 320), isUnder(300, 320), isUnder(140, 150), isUnder(null, 320), isUnder(300, null)]).toEqual([false, true, false, false, false]);
