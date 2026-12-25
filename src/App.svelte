@@ -19,6 +19,7 @@
   import Activity from "./screens/Activity.svelte";
   import Workout from "./screens/Workout.svelte";
   import Editor from "./screens/Editor.svelte";
+  import Block from "./screens/Block.svelte";
   import Dashboard from "./screens/Dashboard.svelte";
   import Calendar from "./screens/Calendar.svelte";
   import Plan from "./screens/Plan.svelte";
@@ -93,6 +94,7 @@
       {:else if router.screen === "workout"}<Workout />
       {:else if router.screen === "editor"}<Editor />
       {:else if router.screen === "dashboard"}<Dashboard />
+      {:else if router.screen === "block"}<Block />
       {:else if router.screen === "calendar"}<Calendar />
       {:else if router.screen === "plan"}<Plan />
       {:else if router.screen === "planGrid"}<PlanGrid />

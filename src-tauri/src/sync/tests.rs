@@ -22,11 +22,13 @@ impl Dev {
     }
 
     fn sync(&mut self, s: &FakeStore, now: i64) -> SyncReport {
-        block_on(run(s, &self.db, &self.rides, &mut self.idx, now, true, &|_, _| {}))
+        let r = block_on(run(s, &self.db, &self.rides, &mut self.idx, now, true, &|_, _| {}, &AtomicBool::new(false)));
+        analytics::analyse_pulled(&self.db, now, r.rides.clone(), &|| true);
+        r
     }
 
     fn push_pass(&mut self, s: &FakeStore, now: i64) -> SyncReport {
-        block_on(run(s, &self.db, &self.rides, &mut self.idx, now, false, &|_, _| {}))
+        block_on(run(s, &self.db, &self.rides, &mut self.idx, now, false, &|_, _| {}, &AtomicBool::new(false)))
     }
 
     fn act(&self, id: &str) -> Activity {
@@ -728,4 +730,74 @@ fn a_rider_ftp_that_left_its_history_is_put_right_at_startup() {
     put(&d, &garmin_ftp(270.0, 5));
     crate::settings::load_into(&d.db.conn(), &d.rides);
     assert_eq!(rider_ftp(&d), (270.0, 270.0));
+}
+
+/// A ride analysed by an older app.
+fn outdated(d: &Dev, id: &str) -> Activity {
+    let mut a = d.act(id);
+    let x = a.analysis.as_mut().unwrap();
+    (x.version, x.fields, x.zone_s) = (5, 0, None);
+    a
+}
+
+fn version(d: &Dev, id: &str) -> u32 {
+    d.act(id).analysis.unwrap().version
+}
+
+#[test]
+fn a_pulled_ride_does_not_re_read_the_others() {
+    let (s, mut a, mut b) = both_with_ride();
+    // B was just updated: its rides wait for the re-read of the start.
+    let old = outdated(&b, "01A");
+    storage::put_derived(&b.db.conn(), &old).unwrap();
+    store(&a, &act("01B", NOW - HOUR, 20));
+    a.sync(&s, NOW + 1);
+    let r = b.sync(&s, NOW + 2);
+    assert_eq!((r.pulled, r.fit_pulled), (1, 1));
+    assert_eq!((version(&b, "01A"), version(&b, "01B")), (5, velo_core::analytics::ANALYSIS_VERSION));
+}
+
+#[test]
+fn disconnecting_stops_the_run_and_the_reading() {
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    assert_eq!(block_on(until(&stop, async { 1 })), Some(1));
+    let other = stop.clone();
+    let t = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        other.store(true, Ordering::SeqCst);
+    });
+    assert_eq!(block_on(until(&stop, std::future::pending::<u8>())), None);
+    t.join().unwrap();
+
+    // A stopped run says so, and the next one does its work.
+    let (s, mut b) = (FakeStore::new(), Dev::new());
+    store(&b, &act("01B", NOW - HOUR, 10));
+    let r = block_on(run(&s, &b.db, &b.rides, &mut b.idx, NOW, true, &|_, _| {}, &AtomicBool::new(true)));
+    assert!(r.stopped && r.errors.is_empty());
+    assert!(b.idx.last_result.as_ref().unwrap().stopped);
+    let r = b.sync(&s, NOW + 1);
+    assert!(!r.stopped);
+    assert_eq!((r.pushed, r.fit_pushed), (1, 1));
+
+    let (_, a, _) = both_with_ride();
+    let old = outdated(&a, "01A");
+    storage::put_derived(&a.db.conn(), &old).unwrap();
+    let ids = || BTreeSet::from(["01A".to_string()]);
+    assert_eq!(analytics::analyse_pulled(&a.db, NOW, ids(), &|| false), 0);
+    assert_eq!(analytics::analyse_pulled(&a.db, NOW, ids(), &|| true), 1);
+}
+
+#[test]
+fn an_older_analysis_on_the_server_does_not_replace_ours() {
+    let (s, a, _) = both_with_ride();
+    let ours = a.act("01A");
+    let theirs = Activity { name: "Renamed".into(), ..outdated(&a, "01A") };
+    // The same ride at the same time, saved by an app of before: only its analysis is older.
+    let same = serde_json::to_vec(&Activity { name: ours.name.clone(), ..theirs.clone() }).unwrap();
+    assert!(!apply_record(&a.db, "activity", "01A", &same).unwrap().written);
+    assert_eq!(a.act("01A"), ours);
+    // What else differs still comes from the server, so that devices agree.
+    assert!(apply_record(&a.db, "activity", "01A", &serde_json::to_vec(&theirs).unwrap()).unwrap().written);
+    assert_eq!(a.act("01A"), Activity { name: "Renamed".into(), ..ours });
+    drop(s);
 }

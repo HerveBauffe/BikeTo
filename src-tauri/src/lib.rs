@@ -5,6 +5,7 @@ mod devices;
 mod editor;
 mod garmin;
 mod gateway;
+mod insights;
 mod library;
 mod phone;
 mod plan;
@@ -100,6 +101,7 @@ pub fn run() {
             sync::sync_status,
             sync::sync_configure,
             sync::sync_disconnect,
+            sync::sync_stop,
             sync::sync_device_name_set,
             sync::sync_all,
             backup::backup_export,
@@ -118,6 +120,9 @@ pub fn run() {
             analytics::activity_analysis,
             analytics::activity_workout,
             analytics::ride_profiles,
+            insights::ride_insight,
+            insights::power_curve_period,
+            insights::block_reviews,
             analytics::activity_import_pick,
             analytics::goals_set,
             ride::recovery_continue,

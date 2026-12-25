@@ -1,12 +1,12 @@
 <script lang="ts">
-  // Power curve (mean-max power per duration), log time axis: all-time and the last 90 days,
-  // with the CP model as a reference line. The cursor steps through the durations; the readout
+  // Power curve (mean-max power per duration) of two periods, log time axis, with the CP model as a
+  // reference line. Their names and colours are on the pickers above (PowerPeriods). The cursor steps through the durations; the readout
   // gives the watts and the date of each effort. Focus + left/right, or hover / drag.
   import type { CpModel, CurvePoint } from "./analytics";
   import { curveTickLabel, curveTicks, dateOfMs, durationLabel, linear, logScale, nearestOf, niceTicks } from "./dashboardView";
   import { scrubKey, stepIndex } from "./scrub";
 
-  let { curve, curve90, cp }: { curve: CurvePoint[]; curve90: CurvePoint[]; cp: CpModel | null } = $props();
+  let { first, second, cp }: { first: CurvePoint[]; second: CurvePoint[]; cp: CpModel | null } = $props();
 
   let width = $state(0);
   let el = $state<HTMLElement>();
@@ -18,15 +18,15 @@
   const MR = 10;
   const AXIS = 20;
 
-  const durations = $derived([...new Set([...curve, ...curve90].map((p) => p.durationS))].sort((a, b) => a - b));
+  const durations = $derived([...new Set([...first, ...second].map((p) => p.durationS))].sort((a, b) => a - b));
   const n = $derived(durations.length);
   /** Default cursor: 5 min (or the closest duration). */
   const idx = $derived(cursor != null && cursor < n ? cursor : n ? nearestOf(durations, 300) : 0);
   const dur = $derived(durations[idx]);
-  const all = $derived(curve.find((p) => p.durationS === dur) ?? null);
-  const recent = $derived(curve90.find((p) => p.durationS === dur) ?? null);
+  const all = $derived(first.find((p) => p.durationS === dur) ?? null);
+  const recent = $derived(second.find((p) => p.durationS === dur) ?? null);
   const x = $derived(logScale(Math.min(1, durations[0] ?? 1), Math.max(60, durations[n - 1] ?? 60), ML, Math.max(ML + 1, width - MR)));
-  const top = $derived(Math.max(100, ...curve.map((p) => p.watts), ...curve90.map((p) => p.watts)) * 1.08);
+  const top = $derived(Math.max(100, ...first.map((p) => p.watts), ...second.map((p) => p.watts)) * 1.08);
   const y = $derived(linear(0, top, MT + H, MT));
   const yTicks = $derived(niceTicks(0, top, 4).filter((t) => t <= top));
   const xTicks = $derived(curveTicks(durations[n - 1] ?? 60));
@@ -50,8 +50,8 @@
 <div class="readout" aria-live="polite">
   {#if dur != null}
     <span class="date">{durationLabel(dur)}</span>
-    <span class="kv"><i class="key all"></i>{#if all}<b>{Math.round(all.watts)} W</b> best ever, {dateOfMs(all.startTime)}{:else}— best ever{/if}</span>
-    <span class="kv"><i class="key recent"></i>{#if recent}<b>{Math.round(recent.watts)} W</b> in 90 days, {dateOfMs(recent.startTime)}{:else}— in 90 days{/if}</span>
+    <span class="kv"><i class="key all"></i>{#if all}<b>{Math.round(all.watts)} W</b> {dateOfMs(all.startTime)}{:else}—{/if}</span>
+    <span class="kv"><i class="key recent"></i>{#if recent}<b>{Math.round(recent.watts)} W</b> {dateOfMs(recent.startTime)}{:else}—{/if}</span>
   {/if}
 </div>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -70,8 +70,8 @@
         <line class="cp" x1={ML} x2={width - MR} y1={y(cp.cpW)} y2={y(cp.cpW)} />
         <text class="tick" x={width - MR} y={y(cp.cpW) - 5} text-anchor="end">CP {Math.round(cp.cpW)} W</text>
       {/if}
-      <path class="line all" d={path(curve)} />
-      <path class="line recent" d={path(curve90)} />
+      <path class="line all" d={path(first)} />
+      <path class="line recent" d={path(second)} />
       {#if dur != null}
         <line class="cursor" x1={x(dur)} x2={x(dur)} y1={MT} y2={MT + H} />
         {#if all}<circle class="mark all" cx={x(dur)} cy={y(all.watts)} r="4.5" />{/if}

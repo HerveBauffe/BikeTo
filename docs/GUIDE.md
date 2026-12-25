@@ -1,6 +1,6 @@
 # BikeTo guide
 
-What the app does and how it works, as of version 1.0.3. For download and build, see the [README](../README.md).
+What the app does and how it works, as of version 1.0.4. For download and build, see the [README](../README.md).
 
 - [Getting started](#getting-started)
 - [Today](#today)
@@ -52,7 +52,7 @@ Pick a session or a workout and start. In ERG mode the trainer sets the resistan
 - Turn the phone on its side for bigger numbers.
 - On Android, the ride goes on with the screen off. The lock screen shows your power and the time left, with a pause button, and beeps tell you when a step is about to change.
 
-If the app closes in the middle of a ride, you can continue it where it stopped. At the end you get a summary, you can say how hard it felt, and export the ride as a FIT file.
+If the app closes in the middle of a ride, you can continue it where it stopped. At the end you get a summary that says in a sentence how it went, you can say how hard it felt, and export the ride as a FIT file.
 
 ### Controls
 
@@ -116,11 +116,13 @@ Don't want it? Turn it off in **Settings › Training**.
 
 <img src="../assets/screenshots/progress.png" alt="Progress" width="260">
 
-- **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good.
+- **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good. **Endurance** shows the watts you ride at the same easy heart rate, three months at a time over the last year: when the bars go up, your endurance is getting better.
 - **Totals**: distance, time and climbing by week, month and year. Pick the years to compare at the top.
-- **Power**: your best power for every duration, and your last 8 weeks next to your best ever for sprints, attacks and climbs. Tap one of the bests at the bottom to open the ride it comes from.
+- **Power**: your best power for every duration, for any two periods you pick (the last 90 days, the same days a year ago, a year, a training block), and your last 8 weeks next to your best ever for sprints, attacks and climbs. **When tired** shows how much of it is left after 1,000 kJ of riding. Tap one of the bests at the bottom to open the ride it comes from.
 
-Open a ride to see its chart, its average, maximum and time in zones for power and heart rate, and its best efforts from 5 seconds to 1 hour, coloured by zone.
+At the end of a training block, a **review** shows what you rode against the plan, what changed, and what comes next. Open it from Today during the week that follows, or from Load at any time.
+
+Open a ride to see how it went in a sentence or two, its chart, its average, maximum and time in zones for power and heart rate, and its best efforts from 5 seconds to 1 hour, coloured by zone. BikeTo also finds the intervals you rode, with or without a plan. All this is for you to read: it doesn't change your plan.
 
 Charts that go back in time scroll sideways: drag them with a finger, or use a trackpad, or Shift and the mouse wheel. On the fitness chart and on a ride's own chart, pinch with two fingers to zoom, or use Ctrl and the wheel. The month and the days at the top of Today turn the same way.
 
@@ -161,7 +163,7 @@ Garmin has no official access for personal apps, so this can break if they chang
 
 Everything is stored on your device and works offline. There is no BikeTo server.
 
-- **Several devices**: sync them through your own WebDAV server, such as Nextcloud, in **Settings › Connections**. If your server is at home, Android 17 asks if BikeTo can use nearby devices: say yes, that also covers your local network.
+- **Several devices**: sync them through your own WebDAV server, such as Nextcloud, in **Settings › Connections**. If your server is at home, Android 17 asks if BikeTo can use nearby devices: say yes, that also covers your local network. **Stop sync** stops a sync under way and keeps your server and password; **Sync now** goes on from there.
 - **Backup**: save everything to one zip file in **Settings › More**. Restoring adds to what you have and never wipes it.
 
 ## Good to know

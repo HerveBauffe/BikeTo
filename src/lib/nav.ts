@@ -15,7 +15,7 @@ export const TABS: Tab[] = [
 
 const PARENT: Partial<Record<Screen, Screen>> = {
   calendar: "home", settings: "home", activity: "home", plan: "home", planGrid: "home", week: "home", strength: "home",
-  workout: "library", editor: "library", bike: "gear", component: "gear",
+  workout: "library", editor: "library", bike: "gear", component: "gear", block: "dashboard",
 };
 
 /** The tab to light for a screen; null where there is no navigation (ride, summary). */

@@ -94,9 +94,15 @@ pub struct SyncReport {
     /// The connection was lost: files are left for the next sync.
     #[serde(default)]
     pub interrupted: bool,
+    /// The rider stopped it: nothing syncs by itself until "Sync now", a saved ride or the next start.
+    #[serde(default)]
+    pub stopped: bool,
     /// Requests that got no answer in this run.
     #[serde(skip)]
     dropped: u32,
+    /// The rides whose record or file came in, to analyse after the run.
+    #[serde(skip)]
+    rides: BTreeSet<String>,
 }
 
 /// After this many requests without an answer, the connection counts as lost.
@@ -114,6 +120,8 @@ impl SyncReport {
         self.merged += o.merged;
         self.errors.extend(o.errors);
         self.interrupted |= o.interrupted;
+        self.stopped |= o.stopped;
+        self.rides.extend(o.rides);
     }
 }
 
@@ -245,12 +253,27 @@ fn apply_as<T: Record>(conn: &rusqlite::Connection, id: &str, bytes: &[u8]) -> R
     Ok((Applied { written, updated_at: r.updated_at() }, r.deleted()))
 }
 
+/// An activity: the analysis is derived data, so a newer one here stays when the server has the
+/// same version of the ride with an older analysis (written by an older app).
+fn apply_activity(conn: &rusqlite::Connection, id: &str, bytes: &[u8]) -> Result<(Applied, bool)> {
+    if let Ok(mut theirs) = serde_json::from_slice::<Activity>(bytes)
+        && theirs.id == id
+        && analytics::stale(&theirs)
+        && let Some(ours) = storage::get::<Activity>(conn, id)?.filter(|a| a.updated_at == theirs.updated_at && !analytics::stale(a))
+    {
+        theirs.take_analysis_of(&ours);
+        let written = storage::put_synced(conn, &theirs)?;
+        return Ok((Applied { written, updated_at: theirs.updated_at }, theirs.deleted));
+    }
+    apply_as::<Activity>(conn, id, bytes)
+}
+
 /// Parse a record's JSON as its kind (and, for `settings`, its id) and store it with
 /// [`storage::put_synced`]. A written activity tombstone also removes the local FIT.
 pub fn apply_record(db: &Db, kind: &str, id: &str, bytes: &[u8]) -> Result<Applied> {
     let conn = db.conn();
     let (applied, deleted) = match (kind, id) {
-        ("activity", _) => apply_as::<Activity>(&conn, id, bytes)?,
+        ("activity", _) => apply_activity(&conn, id, bytes)?,
         ("workout", _) => apply_as::<StoredWorkout>(&conn, id, bytes)?,
         ("plan", _) => apply_as::<Plan>(&conn, id, bytes)?,
         ("session", _) => apply_as::<PlannedSession>(&conn, id, bytes)?,
@@ -382,6 +405,8 @@ pub fn post_pull(db: &Db, now_ms: i64) -> Result<u32> {
 
 /// Why a run stopped early.
 enum Fatal {
+    /// The rider said so.
+    Stopped,
     Auth,
     Stop(String),
     /// No connection to the server.
@@ -515,11 +540,18 @@ pub async fn run<S: RemoteStore>(
     now_ms: i64,
     full: bool,
     progress: Progress<'_>,
+    stop: &AtomicBool,
 ) -> SyncReport {
     let mut report = SyncReport { at: now_ms, ..Default::default() };
     idx.pushed_through = storage::change_count();
-    match steps(s, db, rides, idx, now_ms, full, progress, &mut report).await {
+    let done = until(stop, steps(s, db, rides, idx, now_ms, full, progress, &mut report)).await;
+    match done.unwrap_or(Err(Fatal::Stopped)) {
         Ok(()) => idx.auth_failed = false,
+        Err(Fatal::Stopped) => {
+            report.stopped = true;
+            // what changed here meanwhile waits for the next sync too
+            idx.pushed_through = storage::change_count();
+        }
         Err(Fatal::Auth) => {
             idx.auth_failed = true;
             report.errors.push("Sync: Wrong user or app password".into());
@@ -585,6 +617,9 @@ async fn steps<S: RemoteStore>(
                     Ok(a) => {
                         if a.written {
                             report.pulled += 1;
+                            if kind == "activity" {
+                                report.rides.insert(id.to_string());
+                            }
                         }
                         idx.entries.insert(path.clone(), IndexEntry { etag, updated_at: a.updated_at });
                     }
@@ -650,6 +685,9 @@ async fn steps<S: RemoteStore>(
                     Ok(o) => {
                         report.pushed += u32::from(o.pushed);
                         report.pulled += u32::from(o.pulled);
+                        if let Some(("activity", id)) = split_path(path).filter(|_| o.pulled) {
+                            report.rides.insert(id.to_string());
+                        }
                         idx.entries.insert(path.clone(), IndexEntry { etag: o.etag, updated_at: o.updated_at });
                     }
                     Err(PushErr::Dav(DavError::Locked(_))) if attempt < LOCK_TRIES => locked.push(path.clone()),
@@ -674,7 +712,7 @@ async fn steps<S: RemoteStore>(
 
     // 6. FIT files
     if listing.ok.contains("fit") {
-        fit_step(s, db, idx, &listing.fit, &mut dirs, now_ms, progress, report).await?;
+        fit_step(s, db, idx, &listing.fit, &mut dirs, progress, report).await?;
     }
     Ok(())
 }
@@ -726,7 +764,6 @@ async fn fit_step<S: RemoteStore>(
     idx: &mut SyncIndex,
     remote: &[RemoteRec],
     dirs: &mut BTreeSet<String>,
-    now_ms: i64,
     progress: Progress<'_>,
     report: &mut SyncReport,
 ) -> std::result::Result<(), Fatal> {
@@ -796,6 +833,7 @@ async fn fit_step<S: RemoteStore>(
                 Ok((bytes, etag)) => match storage::write_atomic(&storage::fit_path(db.dir(), id), &bytes) {
                     Ok(()) => {
                         report.fit_pulled += 1;
+                        report.rides.insert(id.clone());
                         // as listed, which is what the next sync compares with
                         let listed = remote.iter().find(|r| r.path == fit_rel(id)).and_then(|r| r.etag.clone());
                         idx.fit.insert(id.clone(), listed.or(etag));
@@ -820,12 +858,6 @@ async fn fit_step<S: RemoteStore>(
                 idx.fit.remove(id);
             }
             Err(e) => soft(report, "FIT", &fit_rel(id), e)?,
-        }
-    }
-    if report.fit_pulled > 0 {
-        let n = analytics::backfill(db, now_ms);
-        if n > 0 {
-            log::info!("analysis backfill after sync: {n} activities updated");
         }
     }
     stop.map_or(Ok(()), Err)
@@ -882,6 +914,7 @@ async fn connect(app: &AppHandle, cfg: &WebdavConfig) -> Result<String> {
     match ensure_format(&folder).await {
         Ok(()) => Ok(root),
         Err(Fatal::Auth) => Err("Wrong user or app password".into()),
+        Err(Fatal::Stopped) => Err("Stopped".into()),
         Err(Fatal::Lost) => Err(UNREACHABLE.into()),
         Err(Fatal::Stop(m)) if m.contains("newer") => Err("Folder written by a newer BikeTo".into()),
         Err(Fatal::Stop(_)) => Err("Not a WebDAV folder".into()),
@@ -897,6 +930,8 @@ pub struct WebdavSync {
     run_lock: tokio::sync::Mutex<()>,
     all_lock: tokio::sync::Mutex<()>,
     running: AtomicBool,
+    /// The rider disconnected: the run under way stops.
+    stop: AtomicBool,
     last_all: Mutex<Option<AllReport>>,
     /// The change counter the last run pushed through (the debounce compares with it).
     pushed_through: AtomicU64,
@@ -945,6 +980,21 @@ struct ProgressEvent {
     total: u32,
 }
 
+/// The result of `work`, or `None` as soon as `stop` is set. What was written so far stays: each
+/// record and file is written whole.
+async fn until<T>(stop: &AtomicBool, work: impl Future<Output = T>) -> Option<T> {
+    let stopped = async {
+        while !stop.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = stopped => None,
+        r = work => Some(r),
+    }
+}
+
 /// One WebDAV pass with the stored config. `prev` (the full pass) is merged into a
 /// push pass's report. `None` when not configured.
 async fn webdav_pass(app: &AppHandle, full: bool, prev: Option<SyncReport>) -> Option<SyncReport> {
@@ -952,6 +1002,8 @@ async fn webdav_pass(app: &AppHandle, full: bool, prev: Option<SyncReport>) -> O
     let rides = app.state::<Rides>();
     let ws = app.state::<WebdavSync>();
     let _guard = ws.run_lock.lock().await;
+    // before the settings are read: disconnecting removes them first, then says stop
+    ws.stop.store(false, Ordering::SeqCst);
     let cfg = load_config(&db)?;
     let now = storage::now_ms();
     let mut idx = match load_index(&db).filter(|i| !i.remote_root.is_empty()) {
@@ -983,7 +1035,20 @@ async fn webdav_pass(app: &AppHandle, full: bool, prev: Option<SyncReport>) -> O
         }
         let _ = app.emit("sync:progress", ProgressEvent { done, total });
     };
-    let mut report = run(&client, &db, &rides, &mut idx, now, full, &progress).await;
+    let mut report = run(&client, &db, &rides, &mut idx, now, full, &progress, &ws.stop).await;
+    if !report.rides.is_empty() {
+        let (app, ids) = (app.clone(), report.rides.clone());
+        let read = tauri::async_runtime::spawn_blocking(move || {
+            let ws = app.state::<WebdavSync>();
+            analytics::analyse_pulled(&app.state::<Db>(), now, ids, &|| !ws.stop.load(Ordering::SeqCst))
+        });
+        match read.await {
+            Ok(n) => log::info!("sync: {n} rides analysed"),
+            Err(e) => log::warn!("sync: the analysis of the new rides failed: {e}"),
+        }
+        report.stopped = ws.stop.load(Ordering::SeqCst);
+        idx.last_result = Some(report.clone());
+    }
     if awake.load(Ordering::SeqCst) {
         crate::phone::send(app, crate::phone::Msg::KeepAwake(false));
     }
@@ -1044,7 +1109,8 @@ pub async fn sync_all_now(app: &AppHandle, mode: GarminMode, tz_offset_min: Opti
         GarminMode::Always => true,
         GarminMode::IfDue => garmin::last_sync_at(&db).is_none_or(|t| storage::now_ms() - t > GARMIN_DUE_MS),
     };
-    if due && garmin::is_connected(&db) {
+    let stopped = webdav.as_ref().is_some_and(|r| r.stopped);
+    if due && !stopped && garmin::is_connected(&db) {
         let before = storage::change_count();
         match garmin::run_now(app, tz).await {
             Ok(r) => garmin_report = r,
@@ -1072,7 +1138,12 @@ pub async fn debounce_task(app: AppHandle) {
         if storage::now_ms() - storage::last_change_ms() < DEBOUNCE_MS {
             continue;
         }
-        if app.state::<Rides>().riding() || load_config(&app.state::<Db>()).is_none() {
+        let db = app.state::<Db>();
+        if app.state::<Rides>().riding() || load_config(&db).is_none() {
+            continue;
+        }
+        // stopped by the rider, and no sync since
+        if ws.stop.load(Ordering::SeqCst) {
             continue;
         }
         if let Err(e) = sync_all_now(&app, GarminMode::Never, None).await {
@@ -1127,12 +1198,23 @@ pub async fn sync_configure(
     Ok(status(&db, &ws))
 }
 
-/// Forget the server and the index; local data stays.
+/// Forget the server and the index, and stop the run under way; local data stays.
 #[tauri::command]
 pub async fn sync_disconnect(db: State<'_, Db>, ws: State<'_, WebdavSync>) -> Result<SyncStatus> {
     let _ = std::fs::remove_file(config_path(&db));
     let _ = std::fs::remove_file(index_path(&db));
+    ws.stop.store(true, Ordering::SeqCst);
     Ok(status(&db, &ws))
+}
+
+/// Stop the run under way; the server and what came through stay. The next sync goes on from there.
+#[tauri::command]
+pub async fn sync_stop(ws: State<'_, WebdavSync>) -> Result<()> {
+    // only a run under way: said too late, it would hold back the next ones
+    if ws.all_lock.try_lock().is_err() {
+        ws.stop.store(true, Ordering::SeqCst);
+    }
+    Ok(())
 }
 
 /// Rename this device (1–40 characters); also renames it in `settings/garminOwner` when

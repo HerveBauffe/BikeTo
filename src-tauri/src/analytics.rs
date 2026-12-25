@@ -19,6 +19,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Manager};
 use velo_core::activity::{Activity, NewActivity, Source, Sport};
 use velo_core::analytics::fit_import::{self, Decoded};
+use velo_core::analytics::efforts::{self, Efforts};
 use velo_core::analytics::workout_fit::{fit_workout, WorkoutFit};
 use velo_core::analytics::{
     self as an, ANALYSIS_VERSION, Dashboard, Day, Fitness, Goals, HrProfile,
@@ -35,7 +36,7 @@ pub const DUPLICATE_WINDOW_MS: i64 = 120_000;
 pub struct Backfill(Mutex<bool>);
 
 /// Run the backfill once per launch.
-fn ensure_backfill(app: &AppHandle) {
+pub(crate) fn ensure_backfill(app: &AppHandle) {
     let state = app.state::<Backfill>();
     let mut done = state.0.lock().unwrap_or_else(|e| e.into_inner());
     if !*done {
@@ -52,8 +53,8 @@ fn ensure_backfill(app: &AppHandle) {
 pub const TO_REDO: u32 = 0;
 
 /// The activity needs (re)analysis.
-fn stale(a: &Activity) -> bool {
-    a.analysis.as_ref().is_none_or(|x| x.version < ANALYSIS_VERSION)
+pub fn stale(a: &Activity) -> bool {
+    a.analysis.as_ref().is_none_or(|x| x.version < ANALYSIS_VERSION || x.fields < ANALYSIS_VERSION)
 }
 
 /// Which activities [`reanalyze`] touches.
@@ -61,6 +62,8 @@ fn stale(a: &Activity) -> bool {
 pub enum Scope {
     /// Missing or outdated analysis (startup backfill).
     Stale,
+    /// Of these activities, those whose analysis is missing or outdated (a sync brought them).
+    StaleOf(std::collections::BTreeSet<String>),
     /// Exactly these activities (their effective FTP or HR profile changed, D-50).
     Ids(std::collections::HashSet<String>),
 }
@@ -73,6 +76,12 @@ pub enum Scope {
 /// analysis-derived fields onto it ([`write_analysis`]). Failures are logged and skipped.
 /// Returns the number updated.
 pub fn reanalyze(db: &Db, now_ms: i64, scope: Scope, touch: bool, tz: i32) -> usize {
+    reanalyze_while(db, now_ms, scope, touch, tz, &|| true)
+}
+
+/// [`reanalyze`], asking `go` before each activity: what is left when it says no waits for the
+/// next start.
+fn reanalyze_while(db: &Db, now_ms: i64, scope: Scope, touch: bool, tz: i32, go: &dyn Fn() -> bool) -> usize {
     let (acts, th) = {
         let conn = db.conn();
         match storage::list::<Activity>(&conn) {
@@ -86,8 +95,12 @@ pub fn reanalyze(db: &Db, now_ms: i64, scope: Scope, touch: bool, tz: i32) -> us
     let mut n = 0;
     for a in acts.iter().filter(|a| match &scope {
         Scope::Stale => stale(a),
+        Scope::StaleOf(ids) => stale(a) && ids.contains(&a.id),
         Scope::Ids(ids) => ids.contains(&a.id),
     }) {
+        if !go() {
+            break;
+        }
         let path = storage::fit_path(db.dir(), &a.id);
         let mut fresh = a.clone();
         let (ftp, hr) = th.for_activity(a, tz);
@@ -143,7 +156,19 @@ fn warn_if_inflated(a: &Activity) {
 
 /// Startup backfill (see [`reanalyze`]).
 pub fn backfill(db: &Db, now_ms: i64) -> usize {
+    // One at a time: a second one would read the same files again, then finds nothing left.
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     reanalyze(db, now_ms, Scope::Stale, false, crate::wear::tz(None))
+}
+
+/// The rides a sync brought, and only those: the others are the start's ([`ensure_backfill`]),
+/// which may be reading them right now.
+pub fn analyse_pulled(db: &Db, now_ms: i64, ids: std::collections::BTreeSet<String>, go: &dyn Fn() -> bool) -> usize {
+    if ids.is_empty() {
+        return 0;
+    }
+    reanalyze_while(db, now_ms, Scope::StaleOf(ids), false, crate::wear::tz(None), go)
 }
 
 /// After a threshold change: re-analyse the impacted activities in the background and
@@ -164,7 +189,7 @@ pub fn reanalyze_in_background(app: &AppHandle, ids: std::collections::HashSet<S
 }
 
 /// Run `f` on a blocking thread (FIT decoding must not stall the UI thread).
-async fn blocking<T: Send + 'static>(app: AppHandle, f: impl FnOnce(&AppHandle) -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub(crate) async fn blocking<T: Send + 'static>(app: AppHandle, f: impl FnOnce(&AppHandle) -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || f(&app)).await.map_err(|e| e.to_string())?
 }
 
@@ -192,17 +217,33 @@ pub struct DashboardView {
     /// an active plan.
     pub projection: Vec<Fitness>,
     pub planned_weeks: Vec<crate::plan::PlannedWeekTss>,
+    /// Watts for a given heart rate over the last year.
+    pub aerobic: Option<an::aerobic::Aerobic>,
+    /// Best power once tired, over the last year.
+    pub fatigue: Option<an::Fatigue>,
+    /// The years with power, newest first.
+    pub curve_years: Vec<i32>,
 }
 
 pub fn dashboard_for(db: &Db, now_ms: i64, tz_offset_min: i32, range_days: u32) -> Result<DashboardView, String> {
     let conn = db.conn();
     let acts = storage::list::<Activity>(&conn)?;
     let goals = effective_goals(&conn)?;
+    let th = crate::thresholds::snapshot(&conn);
     drop(conn);
     let today = Day::of_ms(now_ms, tz_offset_min);
     let base = an::dashboard(&acts, &goals, tz_offset_min, today, range_days);
     let (projection, planned_weeks) = crate::plan::dashboard_extras(&db.conn(), &base, &acts, tz_offset_min)?;
-    Ok(DashboardView { base, projection, planned_weeks })
+    let aerobic = th.hr_profile_at(today).and_then(|hr| an::aerobic::trend(&acts, tz_offset_min, today, &hr));
+    let fatigue = an::fatigue(&acts, today.shift(-364).start_ms(tz_offset_min));
+    let mut curve_years: Vec<i32> = acts
+        .iter()
+        .filter(|a| !a.deleted && a.sport.is_cycling() && a.avg_power_w.is_some())
+        .map(|a| Day::of_ms(a.start_time, tz_offset_min).year())
+        .collect();
+    curve_years.sort_unstable_by(|a, b| b.cmp(a));
+    curve_years.dedup();
+    Ok(DashboardView { base, projection, planned_weeks, aerobic, fatigue, curve_years })
 }
 
 /// Everything the Dashboard screen shows. `tz_offset_min` = minutes EAST of UTC
@@ -263,12 +304,8 @@ pub fn activity_analysis_for(db: &Db, id: &str) -> Result<ActivityAnalysis, Stri
         (a, w)
     };
     let mut out = ActivityAnalysis { analysis: a.analysis, weight_kg, ..Default::default() };
-    let path = storage::fit_path(db.dir(), id);
-    if !path.exists() {
-        return Ok(out); // e.g. an activity synced without its file
-    }
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read the FIT file: {e}"))?;
-    let d = fit_import::decode(&bytes).map_err(|e| e.to_string())?;
+    // none: e.g. an activity synced without its file
+    let Some(d) = db.ride_file(id)? else { return Ok(out) };
     out.power = d.samples.iter().map(|s| s.power_w).collect();
     out.hr = d.samples.iter().map(|s| s.hr_bpm).collect();
     out.cadence = d.samples.iter().map(|s| s.cadence_rpm).collect();
@@ -326,6 +363,9 @@ pub struct ActivityWorkout {
     pub planned_duration_s: u32,
     pub segments: Vec<crate::ride::ChartSegment>,
     pub fit: WorkoutFit,
+    /// Its efforts as they were ridden (`ride_insight` shows them).
+    #[serde(skip)]
+    pub efforts: Option<Efforts>,
 }
 
 /// `activity_workout`: the session the ride stands for (paired as the Calendar pairs
@@ -354,7 +394,7 @@ fn session_of(conn: &rusqlite::Connection, a: &Activity, tz: i32) -> Result<Opti
     Ok(states.into_iter().find(|s| s.activity_id.as_deref() == Some(a.id.as_str())).map(|s| s.id))
 }
 
-fn planned_fit(db: &Db, id: &str, tz: i32) -> Result<PlannedFit, String> {
+pub(crate) fn planned_fit(db: &Db, id: &str, tz: i32) -> Result<PlannedFit, String> {
     let (a, sid) = {
         let conn = db.conn();
         let a = storage::get::<Activity>(&conn, id)?.filter(|a| !a.deleted).ok_or("Activity not found")?;
@@ -374,12 +414,7 @@ fn planned_fit(db: &Db, id: &str, tz: i32) -> Result<PlannedFit, String> {
 /// session a playable workout.
 fn lined_up(db: &Db, a: &Activity, session_id: String) -> Result<Option<ActivityWorkout>, String> {
     let id = a.id.as_str();
-    let path = storage::fit_path(db.dir(), id);
-    if !path.exists() {
-        return Ok(None);
-    }
-    let bytes = std::fs::read(&path).map_err(|e| format!("cannot read the FIT file: {e}"))?;
-    let d = fit_import::decode(&bytes).map_err(|e| e.to_string())?;
+    let Some(d) = db.ride_file(id)? else { return Ok(None) };
     let session = crate::plan::get_session(&db.conn(), &session_id)?;
     // a session whose workout can no longer be built (a deleted library workout) has nothing to compare
     let loaded = crate::plan::session_workout(&db.conn(), &session_id);
@@ -400,7 +435,10 @@ fn lined_up(db: &Db, a: &Activity, session_id: String) -> Result<Option<Activity
     else {
         return Ok(None);
     };
+    let hr: Vec<Option<f64>> = d.samples.iter().map(|s| s.hr_bpm.filter(|h| *h > 0).map(f64::from)).collect();
+    let efforts = efforts::from_plan(timeline.segments(), &fit, &power, &hr);
     Ok(Some(ActivityWorkout {
+        efforts,
         session_id,
         title: session.title,
         planned_tss: session.target_tss,
@@ -1016,20 +1054,24 @@ mod tests {
         old.updated_at = 5;
         let mut outdated = app_ride("outdated", T0 + DAY_MS);
         outdated.analysis.as_mut().unwrap().version = 0;
+        // Saved by an app before version 6, which drops the fields it doesn't know.
+        let mut stripped = app_ride("stripped", T0 + 5 * DAY_MS);
+        stripped.analysis.as_mut().unwrap().fields = 0;
         let mut no_file = app_ride("nofile", T0 + 2 * DAY_MS);
         no_file.analysis = None;
         let mut bad_file = app_ride("bad", T0 + 3 * DAY_MS);
         bad_file.analysis = None;
         let current = app_ride("current", T0 + 4 * DAY_MS);
-        for a in [&old, &outdated, &no_file, &bad_file, &current] {
+        for a in [&old, &outdated, &stripped, &no_file, &bad_file, &current] {
             storage::put(&db.conn(), a).unwrap();
         }
-        for id in ["old", "outdated", "current"] {
+        for id in ["old", "outdated", "stripped", "current"] {
             storage::write_atomic(&storage::fit_path(db.dir(), id), &fit(Sport::IndoorCycling, T0, "R")).unwrap();
         }
         storage::write_atomic(&storage::fit_path(db.dir(), "bad"), b"garbage").unwrap();
 
-        assert_eq!(backfill(&db, T0), 2);
+        assert_eq!(backfill(&db, T0), 3);
+        assert_eq!(stored(&db, "stripped").analysis.unwrap().fields, ANALYSIS_VERSION);
         let got = stored(&db, "old");
         let an = got.analysis.unwrap();
         assert_eq!(an.version, ANALYSIS_VERSION);

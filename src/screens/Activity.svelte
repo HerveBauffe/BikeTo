@@ -26,7 +26,10 @@
   import { garminBadge } from "../lib/garmin";
   import { onGarminSynced } from "../lib/stores/garmin.svelte";
   import { get as getActivity, workoutFit, type ActivityWorkout, type PlannedFit } from "../lib/activities";
+  import EffortList from "../lib/EffortList.svelte";
   import StepTable from "../lib/StepTable.svelte";
+  import RideVerdict from "../lib/RideVerdict.svelte";
+  import { rideInsight, type RideInsight } from "../lib/rideInsight";
   import { fitSummary, plannedNote, stepRows, targetPieces } from "../lib/workoutFit";
   import { gear, refreshGear } from "../lib/stores/gear.svelte";
   import { RIDE_TYPES, isCycling, rideTypeOfSport, sportOfRideType, type RideType } from "../lib/wear";
@@ -69,8 +72,23 @@
     plannedLoaded = true;
   }
 
+  // What the ride taught. Asked again once it is rated: the effort is part of it.
+  let insight = $state<RideInsight | null>(null);
+  async function loadInsight(id: string) {
+    const i = await rideInsight(id).catch(() => null);
+    if (history.current?.id === id) insight = i;
+  }
+
+  async function rated(v: number) {
+    if (!a) return;
+    const { id } = a;
+    await rate(id, v);
+    void loadInsight(id);
+  }
+
   async function loadDetail(id: string) {
     void loadPlanned(id);
+    void loadInsight(id);
     detailLoading = true;
     try {
       detail = await activityAnalysis(id);
@@ -173,11 +191,12 @@
     const offSynced = onGarminSynced(() => {
       const id = history.current?.id;
       if (!id) return;
-      const hr = history.current?.avgHrBpm;
+      const { avgHrBpm: hr, rpe } = history.current!;
       getActivity(id).then((now) => {
         replaceActivity(now);
         // The watch's heart rate came in: the chart and the zones need it too.
         if (now.avgHrBpm !== hr && history.current?.id === id) void loadDetail(id);
+        else if (now.rpe !== rpe) void loadInsight(id);
       }).catch(() => {});
     });
     // Re-analysis after an FTP or HR profile change (D-50): reload this activity and its analysis.
@@ -207,6 +226,7 @@
   {#if message}<p class="msg muted">{message}</p>{/if}
 
   <div class="page">
+    {#if insight?.verdict}<section class="card" aria-label="In short"><RideVerdict verdict={insight.verdict} /></section>{/if}
     <div class="pair">
       <section class="load" aria-label="Load">
         <p class="hero"><b>{load ? Math.round(load.value) : "—"}</b>
@@ -216,7 +236,7 @@
           <span class="lbar" class:over={bar.extra > 0} aria-hidden="true"><i style:width="{bar.done}%"></i>{#if bar.extra > 0}<i class="extra" class:warn={bar.tooMuch}></i>{/if}</span>
         {:else if !load}<p>Load needs power and your FTP, or heart rate and your maximum.</p>{/if}
       </section>
-      <div class="card effort"><RpePicker compact value={a.rpe} onpick={(v) => rate(a.id, v)} /></div>
+      <div class="card effort"><RpePicker compact value={a.rpe} onpick={rated} /></div>
     </div>
 
     <Tiles label="Figures" items={tiles} />
@@ -246,6 +266,10 @@
         <p class="hint muted">The planned workout couldn't be lined up with this ride.</p>
       {/if}
     </section>
+
+    {#if insight?.efforts}
+      <section class="card" aria-label="Efforts"><EffortList efforts={insight.efforts} ftpW={a.ftpW} /></section>
+    {/if}
 
     <div class="cards">
       {#if an?.zoneS}

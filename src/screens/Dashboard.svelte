@@ -8,8 +8,9 @@
 </script>
 
 <script lang="ts">
-  // Progress (D-33), in three views. Load: form on its gauge, fitness chart, weekly load, intensity
-  // and the load metrics; Totals (D-58); Power curve. All numbers come from Rust
+  // Progress (D-33), in three views. Load: form on its gauge, fitness chart, weekly load, the last
+  // training block, endurance, intensity and the load metrics; Totals (D-58); Power: the
+  // curves of two periods and what is left of it when tired. All numbers come from Rust
   // (`analytics_dashboard`); this page only lays them out.
   // On a focused chart, left/right move its cursor.
   import { listen } from "@tauri-apps/api/event";
@@ -27,7 +28,11 @@
   import FitnessChart from "../lib/FitnessChart.svelte";
   import WeeklyLoadChart from "../lib/WeeklyLoadChart.svelte";
   import PowerRadar from "../lib/PowerRadar.svelte";
-  import PowerCurveChart from "../lib/PowerCurveChart.svelte";
+  import PowerPeriods from "../lib/PowerPeriods.svelte";
+  import FatigueCard from "../lib/FatigueCard.svelte";
+  import AerobicCard from "../lib/AerobicCard.svelte";
+  import InfoRow from "../lib/InfoRow.svelte";
+  import { blockReviews, blockSpan, type BlockReview } from "../lib/blocks";
   import InsightRow from "../lib/InsightRow.svelte";
   import Icon from "../lib/Icon.svelte";
   import InsightBody from "../lib/InsightBody.svelte";
@@ -85,6 +90,10 @@
   const FORM_BAND_W = GAUGE.form.bands.map((b, i, all) => gaugePct("form", b.to) - (i ? gaugePct("form", all[i - 1].to) : 0));
   const polPct = $derived(pol ? shares(pol.seconds) : []);
 
+  /** The finished blocks of the plan, oldest first. */
+  let blocks = $state.raw<BlockReview[]>([]);
+  const block = $derived(blocks[blocks.length - 1] ?? null);
+
   /** Longer than any history: the series starts at the first activity. */
   const ALL_DAYS = 100_000;
 
@@ -99,6 +108,7 @@
         fitView = added < 0 ? null : { ...fitView, end: fitView.end + added };
       }
       last = dash = fresh;
+      blocks = await blockReviews().catch(() => []);
       error = null;
     } catch (e) {
       error = String(e);
@@ -154,8 +164,9 @@
       </section>
       <section class="card" aria-label="Best power by duration">
         <h2>Best power by duration</h2>
-        <PowerCurveChart curve={dash.curve} curve90={dash.curve90} cp={dash.cp} />
+        <PowerPeriods all={dash.curve} recent={dash.curve90} cp={dash.cp} years={dash.curveYears} {blocks} />
       </section>
+      {#if dash.fatigue}<section class="card" aria-label="Power when tired"><FatigueCard data={dash.fatigue} /></section>{/if}
       <Tiles label="Best ever" items={bestTiles} />
     </div>
   {:else}
@@ -198,6 +209,11 @@
           <h2>Weekly load</h2>
           <WeeklyLoadChart weeks={dash.weeks} {units} {tssGoal} planned={dash.plannedWeeks} />
         </section>
+        {#if block}
+          <div class="wide"><InfoRow icon="calendar" title="Last training block" onclick={() => go("block")}
+            sub={`${blockSpan(block)}, fitness ${Math.round(block.fitness.before)} to ${Math.round(block.fitness.after)}`} /></div>
+        {/if}
+        {#if dash.aerobic}<section class="card wide" aria-label="Endurance"><AerobicCard data={dash.aerobic} /></section>{/if}
       {/if}
       <div class="pair">
         {#if !empty && pol}
@@ -282,6 +298,7 @@
   .grid .card, .more { border-radius: 28px; padding: 22px 24px; }
   .grid .card { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; grid-column: 1 / -1; gap: 12px; }
+  .wide { grid-column: 1 / -1; min-width: 0; }
   .pair > :global(:only-child) { grid-column: 1 / -1; }
   .link { min-height: 44px; padding: 0 14px; background: transparent; color: var(--primary); font-weight: 600; }
   .split { display: flex; gap: 4px; height: 18px; filter: var(--zone-filter); }

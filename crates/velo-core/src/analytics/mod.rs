@@ -4,6 +4,9 @@
 //! - [`ride`]: per-ride analysis stored on the activity (hrTSS, power bests, zones).
 //! - [`load`]: daily load series, CTL/ATL/TSB, Form %, monotony/strain, rest days.
 //! - [`polarization`], [`power`] (curve, CP/W′), [`goals`].
+//! - [`efforts`]: the hard efforts of a ride; [`aerobic`]: watts for a given heart rate.
+//! - [`compare`]: a ride against an earlier one alike; [`verdict`]: a ride in a sentence.
+//! - [`block`]: a finished training block, reviewed.
 //! - [`insight`]: each load metric judged against its optimal range (D-57).
 //! - [`stats`]: weekly, monthly and yearly totals (D-58).
 //! - [`watch_hr`]: the watch's heart rate for a ride recorded without a strap (D-42).
@@ -12,8 +15,11 @@
 //! Formulas are ported from Apex-Velo-Lab (MIT, credited in NOTICE). Dreeve (AGPL)
 //! only contributed ideas (the band thresholds), no code.
 
+pub mod aerobic;
+pub mod block;
 pub mod dashboard;
 pub mod day;
+pub mod efforts;
 pub mod fit_import;
 pub mod goals;
 pub mod insight;
@@ -23,6 +29,7 @@ pub mod power;
 pub mod workout_fit;
 pub mod ride;
 pub mod stats;
+pub mod verdict;
 pub mod watch_hr;
 
 pub use dashboard::{Dashboard, FormNow, WeekSummary, dashboard};
@@ -31,7 +38,7 @@ pub use goals::{GoalKind, GoalPace, GoalPeriod, GoalProgress, Goals, PaceStatus,
 pub use insight::{Insight, Metric, Status};
 pub use load::{DayLoad, Fitness, FormBand, RestDays, daily_loads, fitness_series, form_pct};
 pub use polarization::{PolarModel, Polarization, polarization};
-pub use power::{CpModel, CurvePoint, critical_power, power_curve};
+pub use power::{CpModel, CurvePoint, Fatigue, critical_power, fatigue, power_curve, power_curve_between};
 pub use ride::{
     ANALYSIS_VERSION, AnalysisInput, BEST_DURATIONS_S, Best, HrProfile, ProfileStep, RideAnalysis, RideProfile,
     RiderThen, analyze, hr_tss, mean_max, ride_profile,

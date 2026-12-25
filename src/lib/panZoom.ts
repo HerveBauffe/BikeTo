@@ -3,11 +3,14 @@
 // Used as an attachment: `<svg {@attach panZoom({…})}>`.
 import { clampWindow, panWindow, zoomWindow, type FitWindow } from "./dashboardView";
 
+/** A chart moves this much per px of the wheel: at 1, a thumb wheel runs through months at a touch. */
+const WHEEL_SPEED = 1 / 3;
+
 /** Sideways movement of a wheel event in px, positive towards later; 0 for a page scroll or a zoom. */
 export function sidewaysPx(e: Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "shiftKey" | "ctrlKey" | "metaKey">): number {
   if (e.ctrlKey || e.metaKey) return 0;
   const d = e.shiftKey && !e.deltaX ? e.deltaY : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0;
-  return d * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+  return d * WHEEL_SPEED * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
 }
 
 /** An attachment: `on` gets each sideways movement of the wheel or the trackpad. */
@@ -32,7 +35,7 @@ export function pager(turn: (dir: 1 | -1) => void): (px: number) => void {
     idle = setTimeout(() => {
       sum = 0;
       turned = false;
-    }, 180);
+    }, 300);
     if (turned) return;
     sum += px;
     if (Math.abs(sum) < 60) return;

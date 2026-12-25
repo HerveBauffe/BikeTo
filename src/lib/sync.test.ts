@@ -69,6 +69,9 @@ describe("status, report and sync lines", () => {
     expect(syncLine(status({ configured: false }), NOW)).toBe("");
     expect(syncLine(status(), NOW)).toBe("Not synced yet");
     expect(syncLine(status({ syncing: true }), NOW)).toBe("Syncing…");
+    const stopped = status({ lastSyncAt: NOW - 3 * MIN, lastResult: { ...report({ pulled: 12 }), stopped: true } });
+    expect(syncLine(stopped, NOW)).toBe("Stopped 3 min ago. Sync now goes on from there");
+    expect(shouldSyncOnFocus(stopped, false, NOW)).toBe(false);
     expect(syncLine(status({ authFailed: true, lastSyncAt: NOW - 3 * MIN }), NOW)).toBe("Wrong password");
     expect(syncLine(status({ lastSyncAt: NOW - 3 * MIN, lastResult: report({ pulled: 12, pushed: 4 }) }), NOW))
       .toBe("Last sync 3 min ago: 12 pulled, 4 pushed");

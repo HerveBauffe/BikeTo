@@ -28,6 +28,11 @@ export interface RideAnalysis {
   hrSource: boolean;
   /** Metres climbed, from the FIT file; null without altitude. */
   ascentM?: number | null;
+  /** Watts per heartbeat in the steady parts. */
+  aerobic?: number | null;
+  /** Mean-max power once 1,000 and 1,500 kJ are done; missing when the ride is shorter. */
+  bestsAfter1000?: Best[];
+  bestsAfter1500?: Best[];
   /** The rider's values in the FIT file. */
   rider?: { ftpW: number | null; maxHr: number | null; lthrBpm: number | null; weightKg: number | null };
 }
@@ -120,7 +125,26 @@ export interface Dashboard {
   projection: Fitness[];
   /** The active plan's weeks among `weeks`: their TSS targets; for the current one, ridden + still to ride. */
   plannedWeeks: PlannedWeekTss[];
+  /** Watts for a given heart rate over the last year; null without enough steady rides. */
+  aerobic: Aerobic | null;
+  /** Best power fresh and once tired, over the last year; null with too few long rides. */
+  fatigue: Fatigue | null;
+  /** The years with power, newest first. */
+  curveYears: number[];
 }
+
+/** W at `Aerobic.bpm` over three months; null with too few rides. */
+export interface AerobicBar { from: Day; to: Day; w: number | null }
+export interface Aerobic {
+  bpm: number;
+  /** From the indoor rides, or the outdoor ones without enough of those. */
+  indoors: boolean;
+  /** Oldest first; the last one ends today and always has a figure. */
+  bars: AerobicBar[];
+}
+export interface FatigueRow { durationS: number; freshW: number; after1000W: number; after1500W: number | null }
+/** `rides` = those past 1,000 kJ; `minutes` = the time 1,000 kJ usually takes. */
+export interface Fatigue { rows: FatigueRow[]; rides: number; minutes: number }
 
 /** Planned TSS of one week (Monday `start`). */
 export interface PlannedWeekTss { start: Day; tss: number }
