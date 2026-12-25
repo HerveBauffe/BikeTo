@@ -23,7 +23,7 @@
         {#if r.watts != null}<i style:width="{(r.watts / top) * 100}%" style:background={ftpW ? ZONES[zoneIndex(r.watts / ftpW)].color : "var(--primary)"}></i>{/if}
         {#if r.target != null}<u style:left="{(r.target / top) * 100}%"></u>{/if}
       </span>
-      {#if r.watts == null}<span class="out">Not ridden</span>
+      {#if r.watts == null}<span class="out">{r.ridden ? "No power" : "Not ridden"}</span>
       {:else}
         <b class:under={r.under}>{Math.round(r.watts)} W{#if r.under}<span class="sr"> under the plan</span>{/if}</b>
         {#if hr}<span class="hr">{r.hr == null ? "—" : `${Math.round(r.hr)} bpm`}</span>{/if}

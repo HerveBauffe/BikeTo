@@ -9,7 +9,7 @@ use super::load::{daily_loads, fitness_series};
 use super::power::power_curve_between;
 use super::ride::HrProfile;
 use crate::activity::Activity;
-use crate::plan::{Phase, PlanWeek};
+use crate::plan::{Phase, PlanWeek, PlannedSession, SessionKind};
 
 /// The bests looked at (s), against those of this many days before the block.
 const BESTS_S: [u32; 3] = [60, 300, 1200];
@@ -82,13 +82,27 @@ fn easy(p: Phase) -> bool {
     matches!(p, Phase::Recovery | Phase::Taper)
 }
 
+/// What the plan asked for in a week. A race isn't in the week's own figure, and the days around
+/// it are lighter, so a race week is the sum of its sessions.
+fn asked(w: &PlanWeek, sessions: &[PlannedSession]) -> f64 {
+    let end = w.start.shift(6);
+    let mut of_week = sessions.iter().filter(|s| !s.deleted && !s.is_strength() && s.date >= w.start && s.date <= end).peekable();
+    let race = of_week.clone().any(|s| matches!(s.kind, SessionKind::Event));
+    if race && of_week.peek().is_some() {
+        return of_week.map(|s| s.asked_tss.unwrap_or(s.target_tss)).sum();
+    }
+    // The target alone leaves the missed sessions out.
+    w.asked_tss.unwrap_or(w.target_tss)
+}
+
 /// The blocks of a plan that are over, oldest first.
-pub fn reviews(weeks: &[PlanWeek], acts: &[Activity], tz_offset_min: i32, today: Day, hr: Option<&HrProfile>) -> Vec<BlockReview> {
+pub fn reviews(weeks: &[PlanWeek], sessions: &[PlannedSession], acts: &[Activity], tz_offset_min: i32, today: Day, hr: Option<&HrProfile>) -> Vec<BlockReview> {
     let mut out = Vec::new();
     let mut from = 0;
     for i in 0..weeks.len() {
         let last = i + 1 == weeks.len();
-        let closes = last || (easy(weeks[i].phase) && !easy(weeks[i + 1].phase));
+        // A race ends its block; the recovery week after it belongs to none.
+        let closes = last || (easy(weeks[i].phase) && !easy(weeks[i + 1].phase)) || (weeks[i].phase == Phase::Taper && weeks[i + 1].phase == Phase::Recovery);
         if !closes {
             continue;
         }
@@ -97,12 +111,15 @@ pub fn reviews(weeks: &[PlanWeek], acts: &[Activity], tz_offset_min: i32, today:
         if weeks[i].start.shift(6) >= today {
             break;
         }
-        out.push(review(block, &weeks[i + 1..], acts, tz_offset_min, hr));
+        if block.iter().all(|w| easy(w.phase)) {
+            continue;
+        }
+        out.push(review(block, &weeks[i + 1..], sessions, acts, tz_offset_min, hr));
     }
     out
 }
 
-fn review(block: &[PlanWeek], after: &[PlanWeek], acts: &[Activity], tz: i32, hr: Option<&HrProfile>) -> BlockReview {
+fn review(block: &[PlanWeek], after: &[PlanWeek], sessions: &[PlannedSession], acts: &[Activity], tz: i32, hr: Option<&HrProfile>) -> BlockReview {
     let (start, end) = (block[0].start, block[block.len() - 1].start.shift(6));
     let weeks: Vec<BlockWeek> = block
         .iter()
@@ -113,8 +130,7 @@ fn review(block: &[PlanWeek], after: &[PlanWeek], acts: &[Activity], tz: i32, hr
                 .filter(|x| !x.deleted && x.sport.is_cycling() && x.start_time >= a && x.start_time < b)
                 .filter_map(Activity::load)
                 .sum();
-            // What it asked for: the target alone leaves the missed sessions out.
-            BlockWeek { start: w.start, phase: w.phase, tss, planned_tss: w.asked_tss.unwrap_or(w.target_tss) }
+            BlockWeek { start: w.start, phase: w.phase, tss, planned_tss: asked(w, sessions) }
         })
         .collect();
 
@@ -126,8 +142,10 @@ fn review(block: &[PlanWeek], after: &[PlanWeek], acts: &[Activity], tz: i32, hr
     let aerobic = hr.and_then(|hr| {
         let bpm = aerobic::reference_bpm(hr);
         [true, false].into_iter().find_map(|indoors| {
-            let at = |d: Day| aerobic::level(acts, tz, d, indoors, None).map(|r| r * f64::from(bpm));
-            Some(AerobicChange { bpm, indoors, before: at(start.shift(-1))?, after: at(end)? })
+            // Only the block's own rides after: six weeks would reach back into "before".
+            let before = aerobic::level(acts, tz, start.shift(-1), indoors, None)? * f64::from(bpm);
+            let after = aerobic::level_between(acts, tz, (start, end), indoors, None)? * f64::from(bpm);
+            Some(AerobicChange { bpm, indoors, before, after })
         })
     });
 
@@ -208,7 +226,7 @@ mod tests {
     #[test]
     fn a_block_ends_with_its_recovery() {
         let w = weeks(&[Base, Base, Recovery, Base, Build, Build, Taper, Taper]);
-        let r = |today: &str| reviews(&w, &[], 0, d(today), None);
+        let r = |today: &str| reviews(&w, &[], &[], 0, d(today), None);
         assert!(r("2026-12-13").is_empty()); // its last Sunday
         assert_eq!(r("2026-12-14").len(), 1);
         let all = r("2027-02-01");
@@ -217,8 +235,49 @@ mod tests {
         assert_eq!(all[0].next, [PhaseRun { phase: Base, start: d("2026-12-14"), weeks: 1 }, PhaseRun { phase: Build, start: d("2026-12-21"), weeks: 2 }]);
         assert_eq!((all[1].weeks.len(), all[1].next.len()), (5, 0));
         // A plan that ends without a recovery week.
-        assert_eq!(reviews(&weeks(&[Base, Base]), &[], 0, d("2027-01-01"), None).len(), 1);
-        assert!(reviews(&[], &[], 0, d("2027-01-01"), None).is_empty());
+        assert_eq!(reviews(&weeks(&[Base, Base]), &[], &[], 0, d("2027-01-01"), None).len(), 1);
+        assert!(reviews(&[], &[], &[], 0, d("2027-01-01"), None).is_empty());
+    }
+
+    #[test]
+    fn a_race_ends_its_block() {
+        let w = weeks(&[Base, Taper, Recovery, Build, Taper, Recovery]);
+        let all = reviews(&w, &[], &[], 0, d("2027-02-01"), None);
+        let ends: Vec<_> = all.iter().map(|b| (b.weeks.len(), b.phase)).collect();
+        // The recovery week after a race belongs to no block.
+        assert_eq!(ends, [(2, Base), (2, Build)]);
+        assert_eq!(all[0].end, d("2026-12-06"));
+    }
+
+    #[test]
+    fn a_race_week_asks_for_its_sessions() {
+        let w = weeks(&[Base, Taper]);
+        let session = |id: &str, day: &str, tss: f64| PlannedSession {
+            target_tss: tss,
+            ..crate::plan::group_ride(id.into(), 0, d(day), id.into(), 60, crate::plan::GroupFeel::Easy)
+        };
+        let race = PlannedSession { kind: serde_json::from_str(r#"{"type":"event"}"#).unwrap(), ..session("race", "2026-12-06", 150.0) };
+        let s = [session("base", "2026-11-24", 90.0), session("easy", "2026-12-01", 50.0), race];
+        let r = reviews(&w, &s, &[], 0, d("2026-12-08"), None).remove(0);
+        assert_eq!(r.weeks.iter().map(|w| w.planned_tss).collect::<Vec<_>>(), [400.0, 200.0]);
+    }
+
+    #[test]
+    fn aerobic_change_of_the_block_only() {
+        let w = weeks(&[Base, Base, Recovery]);
+        let ride = |day: &str, ratio: f64| {
+            let mut a = act(day, d(day), Some(50.0), 3600);
+            a.analysis = Some(crate::analytics::RideAnalysis { aerobic: Some(ratio), ..Default::default() });
+            a
+        };
+        let hr = HrProfile::resolve(Some(200), Some(50), Some(188), None, 2026).unwrap();
+        let mut acts: Vec<Activity> = ["2026-11-02", "2026-11-05", "2026-11-09", "2026-11-12"].map(|x| ride(x, 1.2)).into();
+        acts.extend(["2026-11-24", "2026-11-28"].map(|x| ride(x, 1.3)));
+        let change = |acts: &[Activity]| reviews(&w, &[], acts, 0, d("2026-12-20"), Some(&hr)).remove(0).aerobic;
+        assert_eq!(change(&acts), None); // two rides are too few
+        acts.push(ride("2026-12-03", 1.3));
+        let c = change(&acts).unwrap();
+        assert_eq!((c.bpm, c.before.round(), c.after.round()), (150, 180.0, 195.0));
     }
 
     #[test]
@@ -230,7 +289,7 @@ mod tests {
         let mut run = act("run", d("2026-11-25"), Some(90.0), 3600);
         run.sport = crate::activity::Sport::Running;
         acts.push(run);
-        let r = reviews(&w, &acts, 0, d("2026-12-08"), None).remove(0);
+        let r = reviews(&w, &[], &acts, 0, d("2026-12-08"), None).remove(0);
         assert_eq!(r.weeks.iter().map(|x| (x.tss, x.planned_tss)).collect::<Vec<_>>(), [(400.0, 400.0), (320.0, 400.0)]);
         assert!(r.headline.starts_with("You did 90 % of the block, and your fitness rose by"), "{}", r.headline);
         assert!(r.fitness.after > r.fitness.before);

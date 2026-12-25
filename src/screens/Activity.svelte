@@ -217,11 +217,12 @@
     const offSynced = onGarminSynced(() => {
       const id = history.current?.id;
       if (!id) return;
-      const hr = history.current?.avgHrBpm;
+      const { avgHrBpm: hr, rpe } = history.current!;
       getActivity(id).then((now) => {
         replaceActivity(now);
         // The watch's heart rate came in: the chart and the zones need it too.
         if (now.avgHrBpm !== hr && history.current?.id === id) void loadDetail(id);
+        else if (now.rpe !== rpe) void loadInsight(id);
       }).catch(() => {});
     });
     // Re-analysis after an FTP or HR profile change (D-50): reload this activity and its analysis.

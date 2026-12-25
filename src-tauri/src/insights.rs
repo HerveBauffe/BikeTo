@@ -12,7 +12,7 @@ use velo_core::analytics::compare::{Comparison, RideSide, best_match, compare};
 use velo_core::analytics::efforts::{self, EffortSource, Efforts};
 use velo_core::analytics::verdict::{Verdict, VerdictInput, verdict};
 use velo_core::analytics::{CurvePoint, Day, aerobic, fit_import, power_curve_between};
-use velo_core::plan::SessionKind;
+use velo_core::plan::{PlannedSession, SessionKind};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -80,7 +80,11 @@ pub fn insight_for(db: &Db, id: &str, tz: i32) -> Result<RideInsight> {
     };
     let now = side(&a, &r);
     let comparison = match best_match(&a, now.reps.as_ref(), &all) {
-        Some(b) => Some(compare(now, side(b, &ridden(db, b, tz)?))),
+        // An earlier ride that can't be read takes nothing from this one.
+        Some(b) => ridden(db, b, tz)
+            .inspect_err(|e| log::warn!("ride_insight: cannot compare with {}: {e}", b.id))
+            .ok()
+            .map(|r| compare(now, side(b, &r))),
         None => None,
     }
     // The two rides turn out to be different things.
@@ -134,10 +138,11 @@ fn reviews_for(db: &Db, now_ms: i64, tz: i32) -> Result<Vec<BlockReview>> {
     let conn = db.conn();
     let Some(plan) = crate::plan::active_plan(&conn)? else { return Ok(Vec::new()) };
     let acts = storage::list::<Activity>(&conn)?;
+    let sessions: Vec<PlannedSession> = storage::list(&conn)?;
     let today = Day::of_ms(now_ms, tz);
     let hr = crate::thresholds::snapshot(&conn).hr_profile_at(today);
     drop(conn);
-    Ok(block::reviews(&plan.weeks, &acts, tz, today, hr.as_ref()))
+    Ok(block::reviews(&plan.weeks, &sessions, &acts, tz, today, hr.as_ref()))
 }
 
 /// The finished blocks of the active plan, oldest first.

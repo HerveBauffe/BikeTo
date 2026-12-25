@@ -61,17 +61,19 @@ pub fn reference_bpm(hr: &HrProfile) -> u32 {
 /// The median watts per beat of the rides in the six weeks up to `day` (included), indoors
 /// or outdoors, `skip` left out.
 pub fn level(acts: &[Activity], tz_offset_min: i32, day: Day, indoors: bool, skip: Option<&str>) -> Option<f64> {
-    let mut v = ratios(acts, tz_offset_min, day, indoors, skip);
-    (v.len() >= MIN_RIDES).then(|| median(&mut v))
+    level_between(acts, tz_offset_min, (day.shift(1 - WINDOW_DAYS), day), indoors, skip)
 }
 
-fn ratios(acts: &[Activity], tz: i32, day: Day, indoors: bool, skip: Option<&str>) -> Vec<f64> {
-    let (from, to) = (day.shift(1 - WINDOW_DAYS).start_ms(tz), day.shift(1).start_ms(tz));
-    acts.iter()
+/// The same over other days, both included.
+pub fn level_between(acts: &[Activity], tz: i32, (first, last): (Day, Day), indoors: bool, skip: Option<&str>) -> Option<f64> {
+    let (from, to) = (first.start_ms(tz), last.shift(1).start_ms(tz));
+    let mut v: Vec<f64> = acts
+        .iter()
         .filter(|a| !a.deleted && a.sport.is_cycling() && a.sport.is_outdoor_cycling() != indoors)
         .filter(|a| a.start_time >= from && a.start_time < to && skip != Some(a.id.as_str()))
         .filter_map(|a| a.analysis.as_ref()?.aerobic)
-        .collect()
+        .collect();
+    (v.len() >= MIN_RIDES).then(|| median(&mut v))
 }
 
 /// The aerobic level over the last year; `None` without a figure for these last six weeks.

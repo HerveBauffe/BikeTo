@@ -137,7 +137,7 @@ fn effort(start: usize, end: usize, power: &[f64], hr: &[Option<f64>]) -> Effort
         end,
         ridden_s: (end - start) as u32,
         planned_s: None,
-        avg_w: (end > start).then(|| mean(&power[start..end])),
+        avg_w: power.get(start..end).filter(|p| !p.is_empty()).map(mean),
         target_w: None,
         max_hr: (end > start && peak > 0.0).then_some(peak),
     }
@@ -148,8 +148,12 @@ fn mean(v: &[f64]) -> f64 {
 }
 
 /// The efforts of the planned workout as they were ridden: its hard steps, those that follow
-/// each other without a rest joined (over-unders). `power` has 0 where nothing was recorded.
-pub fn from_plan(segments: &[Segment], fit: &WorkoutFit, power: &[f64], hr: &[Option<f64>]) -> Option<Efforts> {
+/// each other without a rest joined (over-unders). `None` without power. Seconds without power
+/// don't count in the watts, as in the step table (D-55).
+pub fn from_plan(segments: &[Segment], fit: &WorkoutFit, power: &[Option<f64>], hr: &[Option<f64>]) -> Option<Efforts> {
+    if !power.iter().flatten().any(|p| *p > 0.0) {
+        return None;
+    }
     let hard = |s: &Segment| {
         matches!(s.kind, SegmentKind::Steady | SegmentKind::IntervalOn | SegmentKind::IntervalOff)
             && s.power_start.is_some_and(|p| (p + s.power_end.unwrap_or(p)) / 2.0 >= PLAN_HARD)
@@ -170,7 +174,7 @@ pub fn from_plan(segments: &[Segment], fit: &WorkoutFit, power: &[f64], hr: &[Op
         let end = pieces.iter().map(|p| p.1).max().unwrap_or(start).min(power.len());
         let start = start.min(end);
         let ridden_s: u32 = steps.iter().map(|s| s.actual_s).sum();
-        let watts: f64 = pieces.iter().flat_map(|&(a, b)| &power[a.min(end)..b.min(end)]).sum();
+        let watts: Vec<f64> = pieces.iter().flat_map(|&(a, b)| &power[a.min(end)..b.min(end)]).flatten().copied().collect();
         let target: Option<f64> = steps
             .iter()
             .map(|s| Some((s.target_start_w? + s.target_end_w?) / 2.0 * f64::from(s.planned_s)))
@@ -178,9 +182,9 @@ pub fn from_plan(segments: &[Segment], fit: &WorkoutFit, power: &[f64], hr: &[Op
         list.push(Effort {
             ridden_s,
             planned_s: Some(planned_s),
-            avg_w: (ridden_s > 0).then(|| watts / f64::from(ridden_s)),
+            avg_w: (ridden_s > 0 && !watts.is_empty()).then(|| mean(&watts)),
             target_w: target.filter(|_| planned_s > 0).map(|t| t / f64::from(planned_s)),
-            ..effort(start, end, power, hr)
+            ..effort(start, end, &[], hr)
         });
     }
     Efforts::new(EffortSource::Plan, list)
@@ -368,7 +372,8 @@ mod tests {
             .map(|(i, s)| Lap { start: (s.start_s as usize).min(power.len()), end: (s.end_s() as usize).min(power.len()), step_index: Some(i as u32) })
             .collect();
         let fit = fit_workout(tl.segments(), Some(FTP), &laps, &opt, true).unwrap();
-        from_plan(tl.segments(), &fit, power, &vec![None; power.len()]).unwrap()
+        let power: Vec<Option<f64>> = power.iter().copied().map(Some).collect();
+        from_plan(tl.segments(), &fit, &power, &vec![None; power.len()]).unwrap()
     }
 
     #[test]
@@ -398,6 +403,19 @@ mod tests {
     }
 
     #[test]
+    fn seconds_without_power_are_not_zero_watts() {
+        let blocks = || vec![Block::steady(300, 0.5), Block::intervals(3, 180, 1.08, 180, 0.45)];
+        let tl = workout(blocks()).timeline();
+        let laps: Vec<Lap> = tl.segments().iter().enumerate().map(|(i, s)| Lap { start: s.start_s as usize, end: s.end_s() as usize, step_index: Some(i as u32) }).collect();
+        let mut p: Vec<Option<f64>> = ride(&[(300, 125.0), (180, 270.0), (180, 112.0), (180, 270.0), (180, 112.0), (180, 270.0), (180, 112.0)]).into_iter().map(Some).collect();
+        p[340..360].fill(None);
+        let of = |p: &[Option<f64>]| from_plan(tl.segments(), &fit_workout(tl.segments(), Some(FTP), &laps, p, true).unwrap(), p, &vec![None; p.len()]);
+        let e = of(&p).unwrap();
+        assert!(e.list.iter().all(|x| close(x.avg_w.unwrap(), 270.0, 1e-6)), "{e:?}");
+        assert_eq!(of(&vec![None; p.len()]), None);
+    }
+
+    #[test]
     fn over_unders_are_one_effort() {
         let p = ride(&[(300, 125.0), (120, 262.0), (120, 225.0), (120, 262.0), (300, 125.0)]);
         let e = planned(vec![Block::steady(300, 0.5), Block::steady(120, 1.05), Block::steady(120, 0.9), Block::steady(120, 1.05), Block::steady(300, 0.5)], &p);
@@ -410,6 +428,6 @@ mod tests {
         let tl = workout(vec![Block::steady(3600, 0.7)]).timeline();
         let p = vec![Some(175.0); 3600];
         let fit = fit_workout(tl.segments(), Some(FTP), &[Lap { start: 0, end: 3600, step_index: Some(0) }], &p, true).unwrap();
-        assert_eq!(from_plan(tl.segments(), &fit, &vec![175.0; 3600], &[]), None);
+        assert_eq!(from_plan(tl.segments(), &fit, &vec![Some(175.0); 3600], &[]), None);
     }
 }

@@ -64,7 +64,8 @@ pub fn best_match<'a>(now: &Activity, reps: Option<&Reps>, all: &'a [Activity]) 
     };
     let name = now.workout_name.as_deref().filter(|n| !n.is_empty());
     name.and_then(|n| latest(&|a| a.workout_name.as_deref() == Some(n))).or_else(|| {
-        let r = reps?;
+        // On the road, the efforts found in the power are the road's.
+        let r = reps.filter(|_| !now.sport.is_outdoor_cycling())?;
         latest(&|a| {
             a.analysis.as_ref().and_then(|x| x.reps).is_some_and(|x| {
                 same_length(x.length_s, r.length_s) && (x.watts - r.watts).abs() <= SAME_POWER * r.watts

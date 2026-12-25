@@ -108,10 +108,21 @@ fn planned_efforts(e: &Efforts, indoors: bool) -> Option<(String, Option<String>
         if indoors { format!("Not your best legs: {s}.") } else { sentence(&s) }
     } else if many(over) {
         sentence(&format!("strong: {} {} over the plan", of(over), was(over)))
-    } else if n == 1 {
-        "On target.".into()
     } else {
-        "Every effort done, on target.".into()
+        // Of all the hard steps, not only the main set.
+        let left_out = e.list.iter().filter(|x| !ridden(x.ridden_s, x.planned_s)).count() as u32;
+        let judged = done.iter().any(|x| x.target_w.is_some() && x.avg_w.is_some());
+        let off = under + over;
+        match (left_out, judged) {
+            (0, false) => "Every effort done.".into(),
+            (0, true) if n == 1 => "On target.".into(),
+            (0, true) if off == 0 => "Every effort done, on target.".into(),
+            (0, true) => format!("Every effort done, {} of {} on target.", count(n - off), count(n)),
+            (k, _) => {
+                let rest = if judged && off == 0 { "on target" } else { "done" };
+                sentence(&format!("{} effort{} left out, the rest {rest}", count(k), if k == 1 { "" } else { "s" }))
+            }
+        }
     };
     let watts = |f: &dyn Fn(&super::efforts::Effort) -> Option<f64>| -> Option<f64> {
         let v: Vec<(f64, f64)> = done.iter().filter_map(|x| Some((f(x)?, f64::from(x.ridden_s)))).collect();
@@ -229,14 +240,26 @@ mod tests {
         let mut a = ride();
         assert_eq!(headline(&a, &[310.0, 287.0, 287.0, 287.0, 287.0, 316.0]), "Not your best legs: four of six efforts were under the plan.");
         assert_eq!(headline(&a, &[320.0; 6]), "Every effort done, on target.");
-        // One a little low is nothing to talk about.
-        assert_eq!(headline(&a, &[320.0, 320.0, 320.0, 320.0, 300.0]), "Every effort done, on target.");
+        assert_eq!(headline(&a, &[320.0, 320.0, 320.0, 320.0, 300.0]), "Every effort done, four of five on target.");
+        assert_eq!(headline(&a, &[320.0, 320.0, 320.0, 320.0, 0.0]), "One effort left out, the rest on target.");
         assert_eq!(headline(&a, &[320.0, 320.0, 320.0, 0.0]), "You did three of four efforts.");
         assert_eq!(headline(&a, &[0.0; 4]), "You left the efforts out.");
         assert_eq!(headline(&a, &[345.0; 4]), "Strong: all four efforts were over the plan.");
         assert_eq!(headline(&a, &[287.0]), "Not your best legs: the effort was under the plan.");
         a.sport = Sport::Cycling;
         assert_eq!(headline(&a, &[287.0, 287.0]), "Both efforts were under the plan.");
+    }
+
+    #[test]
+    fn efforts_outside_the_main_set_and_without_a_target() {
+        let a = ride();
+        let says = |e: &Efforts| verdict(&input(&a, Some(e))).unwrap().headline;
+        let mut e = efforts(EffortSource::Plan, &[320.0, 320.0, 320.0, 0.0, 0.0]);
+        e.main = vec![0, 1, 2];
+        assert_eq!(says(&e), "Two efforts left out, the rest on target.");
+        let mut e = efforts(EffortSource::Plan, &[320.0; 4]);
+        e.list.iter_mut().for_each(|x| x.target_w = None);
+        assert_eq!(says(&e), "Every effort done.");
     }
 
     #[test]

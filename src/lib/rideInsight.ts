@@ -3,7 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { tzOffsetMin, type Reps } from "./analytics";
 
-/** Samples `start`..`end` (exclusive); `avgW` null = a planned effort that wasn't ridden. */
+/** Samples `start`..`end` (exclusive); `riddenS` 0 = a planned effort left out, `avgW` null = that, or no power. */
 export interface Effort {
   start: number; end: number; riddenS: number; plannedS: number | null;
   avgW: number | null; targetW: number | null; maxHr: number | null;
@@ -37,7 +37,7 @@ export const isUnder = (avgW: number | null, targetW: number | null) =>
   avgW != null && targetW != null && targetW - avgW > Math.max(10, targetW * 0.05);
 
 /** A line of the list: one effort, or a set of short ones. */
-export interface EffortRow { label: string; watts: number | null; target: number | null; hr: number | null; under: boolean }
+export interface EffortRow { label: string; watts: number | null; target: number | null; hr: number | null; under: boolean; ridden: boolean }
 
 /** More efforts than this are shown set by set. */
 const MAX_ROWS = 10;
@@ -49,9 +49,9 @@ const present = (v: (number | null)[]) => v.filter((x): x is number => x != null
 export function effortRows(e: Efforts): EffortRow[] {
   const main = e.main.map((i) => e.list[i]);
   if (main.length <= MAX_ROWS) {
-    return main.map((x, i) => ({ label: String(i + 1), watts: x.avgW, target: x.targetW, hr: x.maxHr, under: isUnder(x.avgW, x.targetW) }));
+    return main.map((x, i) => ({ label: String(i + 1), watts: x.avgW, target: x.targetW, hr: x.maxHr, under: isUnder(x.avgW, x.targetW), ridden: x.riddenS > 0 }));
   }
-  const ridden = main.filter((x) => x.avgW != null);
+  const ridden = main.filter((x) => x.riddenS > 0);
   const rests = ridden.slice(1).map((x, i) => x.start - ridden[i].end);
   const usual = [...rests].sort((a, b) => a - b)[Math.floor(rests.length / 2)] ?? 0;
   const sets: Effort[][] = [];
@@ -61,7 +61,7 @@ export function effortRows(e: Efforts): EffortRow[] {
   });
   return sets.map((s) => {
     const [watts, target] = [mean(present(s.map((x) => x.avgW))), mean(present(s.map((x) => x.targetW)))];
-    return { label: `${s.length} × ${effortLength(s[0].riddenS)}`, watts, target, hr: mean(present(s.map((x) => x.maxHr))), under: isUnder(watts, target) };
+    return { label: `${s.length} × ${effortLength(s[0].riddenS)}`, watts, target, hr: mean(present(s.map((x) => x.maxHr))), under: isUnder(watts, target), ridden: true };
   });
 }
 

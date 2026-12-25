@@ -12,7 +12,7 @@
   const indoors = $derived(ride.sport === "indoorCycling");
   const all = $derived(rides.filter((a) => a.id !== ride.id && isCycling(a.sport) && a.avgPowerW != null)
     .sort((a, b) => Number((b.sport === "indoorCycling") === indoors) - Number((a.sport === "indoorCycling") === indoors) || b.startTime - a.startTime));
-  const sub = (a: Activity) => [dateOfMs(a.startTime), SPORTS[a.sport], a.analysis?.reps ? `${a.analysis.reps.count} × ${effortLength(a.analysis.reps.lengthS)}` : null].filter(Boolean).join(", ");
+  const sub = (a: Activity) => [dateOfMs(a.startTime), SPORTS[a.sport], a.sport === "indoorCycling" && a.analysis?.reps ? `${a.analysis.reps.count} × ${effortLength(a.analysis.reps.lengthS)}` : null].filter(Boolean).join(", ");
 </script>
 
 <Sheet label="Compare with" {onclose}>

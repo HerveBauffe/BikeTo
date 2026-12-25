@@ -54,7 +54,7 @@ pub const TO_REDO: u32 = 0;
 
 /// The activity needs (re)analysis.
 fn stale(a: &Activity) -> bool {
-    a.analysis.as_ref().is_none_or(|x| x.version < ANALYSIS_VERSION)
+    a.analysis.as_ref().is_none_or(|x| x.version < ANALYSIS_VERSION || x.fields < ANALYSIS_VERSION)
 }
 
 /// Which activities [`reanalyze`] touches.
@@ -420,9 +420,8 @@ fn lined_up(db: &Db, a: &Activity, session_id: String) -> Result<Option<Activity
     else {
         return Ok(None);
     };
-    let watts: Vec<f64> = power.iter().map(|p| p.unwrap_or(0.0).max(0.0)).collect();
     let hr: Vec<Option<f64>> = d.samples.iter().map(|s| s.hr_bpm.filter(|h| *h > 0).map(f64::from)).collect();
-    let efforts = efforts::from_plan(timeline.segments(), &fit, &watts, &hr);
+    let efforts = efforts::from_plan(timeline.segments(), &fit, &power, &hr);
     Ok(Some(ActivityWorkout {
         efforts,
         session_id,
@@ -1040,20 +1039,24 @@ mod tests {
         old.updated_at = 5;
         let mut outdated = app_ride("outdated", T0 + DAY_MS);
         outdated.analysis.as_mut().unwrap().version = 0;
+        // Saved by an app before version 6, which drops the fields it doesn't know.
+        let mut stripped = app_ride("stripped", T0 + 5 * DAY_MS);
+        stripped.analysis.as_mut().unwrap().fields = 0;
         let mut no_file = app_ride("nofile", T0 + 2 * DAY_MS);
         no_file.analysis = None;
         let mut bad_file = app_ride("bad", T0 + 3 * DAY_MS);
         bad_file.analysis = None;
         let current = app_ride("current", T0 + 4 * DAY_MS);
-        for a in [&old, &outdated, &no_file, &bad_file, &current] {
+        for a in [&old, &outdated, &stripped, &no_file, &bad_file, &current] {
             storage::put(&db.conn(), a).unwrap();
         }
-        for id in ["old", "outdated", "current"] {
+        for id in ["old", "outdated", "stripped", "current"] {
             storage::write_atomic(&storage::fit_path(db.dir(), id), &fit(Sport::IndoorCycling, T0, "R")).unwrap();
         }
         storage::write_atomic(&storage::fit_path(db.dir(), "bad"), b"garbage").unwrap();
 
-        assert_eq!(backfill(&db, T0), 2);
+        assert_eq!(backfill(&db, T0), 3);
+        assert_eq!(stored(&db, "stripped").analysis.unwrap().fields, ANALYSIS_VERSION);
         let got = stored(&db, "old");
         let an = got.analysis.unwrap();
         assert_eq!(an.version, ANALYSIS_VERSION);

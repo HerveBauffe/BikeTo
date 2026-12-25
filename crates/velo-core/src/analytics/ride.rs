@@ -97,6 +97,11 @@ pub struct AnalysisInput<'a> {
 #[serde(rename_all = "camelCase")]
 pub struct RideAnalysis {
     pub version: u32,
+    /// The same version, in a field that apps before version 6 don't know: they drop it with the
+    /// other new fields when they save the ride, and a sync brings that back. Then it is 0, and
+    /// the analysis is made again.
+    #[serde(default)]
+    pub fields: u32,
     pub hr_tss: Option<f64>,
     /// Mean-max power at each [`BEST_DURATIONS_S`] not longer than the ride;
     /// empty without power.
@@ -211,6 +216,7 @@ pub fn analyze(input: &AnalysisInput) -> RideAnalysis {
 
     RideAnalysis {
         version: ANALYSIS_VERSION,
+        fields: ANALYSIS_VERSION,
         hr_tss: input.hr.and_then(|hr| hr_tss(samples, &hr)),
         power_bests,
         zone_s,
@@ -560,6 +566,7 @@ mod tests {
             a,
             RideAnalysis {
                 version: ANALYSIS_VERSION,
+                fields: ANALYSIS_VERSION,
                 ..Default::default()
             }
         );
@@ -571,6 +578,7 @@ mod tests {
     fn serde_shape() {
         let a = RideAnalysis {
             version: 1,
+            fields: 1,
             hr_tss: Some(42.0),
             power_bests: vec![Best {
                 duration_s: 5,
