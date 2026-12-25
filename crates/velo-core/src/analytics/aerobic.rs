@@ -26,17 +26,19 @@ const MIN_PIECES: usize = 4;
 /// Days of rides behind a point of the trend, and the fewest rides in it.
 const WINDOW_DAYS: i32 = 42;
 const MIN_RIDES: usize = 3;
-/// Weekly points shown: a year.
-const WEEKS: i32 = 52;
+/// The bars shown: three months each, this one and those of the year before. Over six weeks the
+/// median still moves by about 8 W on its own.
+const BAR_DAYS: i32 = 91;
+const BARS: i32 = 5;
+const BAR_RIDES: usize = 5;
 
-/// A week's level (W at [`Aerobic::bpm`]), indoors and outdoors apart: the heart rate is
-/// higher outdoors for the same watts.
+/// The level (W at [`Aerobic::bpm`]) over three months; `None` with too few rides.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct AerobicPoint {
-    pub date: Day,
-    pub indoor: Option<f64>,
-    pub outdoor: Option<f64>,
+pub struct AerobicBar {
+    pub from: Day,
+    pub to: Day,
+    pub w: Option<f64>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize)]
@@ -44,13 +46,11 @@ pub struct AerobicPoint {
 pub struct Aerobic {
     /// The heart rate the watts are given for.
     pub bpm: u32,
-    /// Weekly over the last year, today last.
-    pub points: Vec<AerobicPoint>,
-    /// Where the figure is from: indoors when it can be, where wind and stops don't count.
+    /// Which rides: the indoor ones when there are enough. Outdoors, wind, hills and stops move
+    /// the figure by tens of watts, so the two are never mixed.
     pub indoors: bool,
-    pub now_w: f64,
-    /// The same place a year ago, else as far back as there is a figure (8 weeks at least).
-    pub before: Option<(Day, f64)>,
+    /// Oldest first; the last one ends today and always has a figure.
+    pub bars: Vec<AerobicBar>,
 }
 
 /// The heart rate the figures are given for: middle of Z2, to the nearest 5.
@@ -65,34 +65,36 @@ pub fn level(acts: &[Activity], tz_offset_min: i32, day: Day, indoors: bool, ski
 }
 
 /// The same over other days, both included.
-pub fn level_between(acts: &[Activity], tz: i32, (first, last): (Day, Day), indoors: bool, skip: Option<&str>) -> Option<f64> {
-    let (from, to) = (first.start_ms(tz), last.shift(1).start_ms(tz));
-    let mut v: Vec<f64> = acts
-        .iter()
-        .filter(|a| !a.deleted && a.sport.is_cycling() && a.sport.is_outdoor_cycling() != indoors)
-        .filter(|a| a.start_time >= from && a.start_time < to && skip != Some(a.id.as_str()))
-        .filter_map(|a| a.analysis.as_ref()?.aerobic)
-        .collect();
+pub fn level_between(acts: &[Activity], tz: i32, days: (Day, Day), indoors: bool, skip: Option<&str>) -> Option<f64> {
+    let mut v = ratios(acts, tz, days, indoors, skip);
     (v.len() >= MIN_RIDES).then(|| median(&mut v))
 }
 
-/// The aerobic level over the last year; `None` without a figure for these last six weeks.
+fn ratios(acts: &[Activity], tz: i32, (first, last): (Day, Day), indoors: bool, skip: Option<&str>) -> Vec<f64> {
+    let (from, to) = (first.start_ms(tz), last.shift(1).start_ms(tz));
+    acts.iter()
+        .filter(|a| !a.deleted && a.sport.is_cycling() && a.sport.is_outdoor_cycling() != indoors)
+        .filter(|a| a.start_time >= from && a.start_time < to && skip != Some(a.id.as_str()))
+        .filter_map(|a| a.analysis.as_ref()?.aerobic)
+        .collect()
+}
+
+/// The aerobic level over the last year, by three months; `None` without a figure for the last ones.
 pub fn trend(acts: &[Activity], tz_offset_min: i32, today: Day, hr: &HrProfile) -> Option<Aerobic> {
     let bpm = reference_bpm(hr);
-    let at = |day: Day, indoors: bool| level(acts, tz_offset_min, day, indoors, None).map(|r| r * f64::from(bpm));
-    let points: Vec<AerobicPoint> = (0..=WEEKS)
-        .rev()
-        .map(|w| today.shift(-7 * w))
-        .map(|date| AerobicPoint { date, indoor: at(date, true), outdoor: at(date, false) })
-        .collect();
-    let last = points.last()?;
-    let indoors = last.indoor.is_some();
-    let of = |p: &AerobicPoint| if indoors { p.indoor } else { p.outdoor };
-    let before = points
-        .iter()
-        .filter(|p| today.since(p.date) >= 56)
-        .find_map(|p| Some((p.date, of(p)?)));
-    Some(Aerobic { bpm, indoors, now_w: of(last)?, before, points })
+    let bars = |indoors: bool| -> Option<Vec<AerobicBar>> {
+        let bars: Vec<AerobicBar> = (0..BARS)
+            .rev()
+            .map(|k| {
+                let to = today.shift(-BAR_DAYS * k);
+                let from = to.shift(1 - BAR_DAYS);
+                let mut v = ratios(acts, tz_offset_min, (from, to), indoors, None);
+                AerobicBar { from, to, w: (v.len() >= BAR_RIDES).then(|| median(&mut v) * f64::from(bpm)) }
+            })
+            .collect();
+        bars.last()?.w.is_some().then_some(bars)
+    };
+    [true, false].into_iter().find_map(|indoors| Some(Aerobic { bpm, indoors, bars: bars(indoors)? }))
 }
 
 /// Watts per heartbeat of a ride: the median over its steady 5 min pieces in the endurance
@@ -161,20 +163,19 @@ mod tests {
         let today = d("2026-12-25");
         let hr = HrProfile { max_bpm: 200.0, resting_bpm: 50.0, lthr_bpm: 188.0, ..Default::default() };
         let mut acts = Vec::new();
-        for i in 0..4 {
+        for i in 0..5 {
             acts.push(rode(&format!("old{i}"), today.shift(-364 - i), Sport::IndoorCycling, 1.1));
             acts.push(rode(&format!("new{i}"), today.shift(-i * 3), Sport::IndoorCycling, 1.3));
+            acts.push(rode(&format!("out{i}"), today.shift(-i), Sport::Cycling, 1.0));
         }
-        // Two outdoor rides are not enough for a figure.
-        acts.push(rode("out0", today, Sport::Cycling, 1.0));
-        acts.push(rode("out1", today, Sport::GravelCycling, 1.0));
         let t = trend(&acts, 0, today, &hr).unwrap();
-        assert_eq!((t.bpm, t.indoors, t.points.len()), (150, true, 53));
-        assert!(close(t.now_w, 195.0, 1e-9));
-        let (day, w) = t.before.unwrap();
-        assert!(close(w, 165.0, 1e-9) && today.since(day) == 364);
-        assert_eq!(t.points[52].outdoor, None);
-        assert_eq!(t.points[26].indoor, None); // a hole, not a guess
+        assert_eq!((t.bpm, t.indoors, t.bars.len()), (150, true, 5));
+        let w: Vec<Option<i32>> = t.bars.iter().map(|b| b.w.map(|w| w.round() as i32)).collect();
+        assert_eq!(w, [Some(165), None, None, None, Some(195)]); // a hole, not a guess
+        assert_eq!((t.bars[0].to, t.bars[4].from, t.bars[4].to), (today.shift(-364), today.shift(-90), today));
+        // Outdoors when there is nothing indoors.
+        let out: Vec<Activity> = acts.iter().filter(|a| a.sport.is_outdoor_cycling()).cloned().collect();
+        assert!(!trend(&out, 0, today, &hr).unwrap().indoors);
         // This ride against the others: itself left out.
         assert!(close(level(&acts, 0, today, true, Some("new0")).unwrap(), 1.3, 1e-9));
         // A new rider.

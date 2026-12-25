@@ -103,7 +103,7 @@ impl Efforts {
 }
 
 /// Whether two lengths are the same, within [`SAME_LENGTH`] of the longer.
-pub fn same_length(a: u32, b: u32) -> bool {
+fn same_length(a: u32, b: u32) -> bool {
     f64::from(a.abs_diff(b)) <= SAME_LENGTH * f64::from(a.max(b))
 }
 

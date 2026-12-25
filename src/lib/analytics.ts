@@ -133,17 +133,14 @@ export interface Dashboard {
   curveYears: number[];
 }
 
-/** W at `Aerobic.bpm` over the six weeks up to `date`; null with under 3 rides. */
-export interface AerobicPoint { date: Day; indoor: number | null; outdoor: number | null }
+/** W at `Aerobic.bpm` over three months; null with too few rides. */
+export interface AerobicBar { from: Day; to: Day; w: number | null }
 export interface Aerobic {
   bpm: number;
-  /** Weekly over the last year, today last. */
-  points: AerobicPoint[];
-  /** Where `nowW` and `before` are from. */
+  /** From the indoor rides, or the outdoor ones without enough of those. */
   indoors: boolean;
-  nowW: number;
-  /** A year ago, else as far back as there is a figure. */
-  before: [Day, number] | null;
+  /** Oldest first; the last one ends today and always has a figure. */
+  bars: AerobicBar[];
 }
 export interface FatigueRow { durationS: number; freshW: number; after1000W: number; after1500W: number | null }
 /** `rides` = those past 1,000 kJ; `minutes` = the time 1,000 kJ usually takes. */

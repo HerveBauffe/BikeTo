@@ -9,13 +9,13 @@ const block: BlockReview = {
   next: [{ phase: "base", start: "2026-12-21", weeks: 2 }, { phase: "build", start: "2027-01-04", weeks: 1 }],
 };
 
-describe("aerobic progress", () => {
-  const a = (before: [string, number] | null, nowW = 191.4): Aerobic => ({ bpm: 150, points: [], indoors: true, nowW, before });
-  it("says the change, and nothing under a few watts", () => {
-    expect(aerobicSays(a(["2025-12-26", 165]), "2026-12-25")).toBe("26 W more than a year ago, for the same heart rate.");
-    expect(aerobicSays(a(["2026-06-12", 200]), "2026-12-25")).toBe("9 W less than on 12 Jun, for the same heart rate.");
-    expect(aerobicSays(a(["2026-06-12", 189]), "2026-12-25")).toBe("About the same as on 12 Jun.");
-    expect(aerobicSays(a(null), "2026-12-25")).toBe("The comparison comes with more steady rides.");
+describe("endurance", () => {
+  const a = (...w: (number | null)[]): Aerobic => ({ bpm: 150, indoors: true, bars: w.map((w, i) => ({ from: `f${i}`, to: `t${i}`, w })) });
+  it("says the change since the oldest bar, and nothing under a few watts", () => {
+    expect(aerobicSays(a(168.1, null, 188, 179, 191.4))).toBe("23 W more than a year ago at the same heart rate: your endurance is better.");
+    expect(aerobicSays(a(null, null, 200, null, 191))).toBe("9 W less than 6 months ago at the same heart rate: less endurance, or heat and tiredness.");
+    expect(aerobicSays(a(null, null, null, 187, 191))).toBe("About the same as 3 months ago.");
+    expect(aerobicSays(a(null, null, null, null, 191))).toBe("Ride a few more easy, steady hours to see it change.");
   });
 });
 

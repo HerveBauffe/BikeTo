@@ -9,7 +9,7 @@
 
 <script lang="ts">
   // Progress (D-33), in three views. Load: form on its gauge, fitness chart, weekly load, the last
-  // training block, aerobic progress, intensity and the load metrics; Totals (D-58); Power: the
+  // training block, endurance, intensity and the load metrics; Totals (D-58); Power: the
   // curves of two periods and what is left of it when tired. All numbers come from Rust
   // (`analytics_dashboard`); this page only lays them out.
   // On a focused chart, left/right move its cursor.
@@ -213,7 +213,7 @@
           <div class="wide"><InfoRow icon="calendar" title="Last training block" onclick={() => go("block")}
             sub={`${blockSpan(block)}, fitness ${Math.round(block.fitness.before)} to ${Math.round(block.fitness.after)}`} /></div>
         {/if}
-        {#if dash.aerobic}<section class="card wide" aria-label="Aerobic progress"><AerobicCard data={dash.aerobic} /></section>{/if}
+        {#if dash.aerobic}<section class="card wide" aria-label="Endurance"><AerobicCard data={dash.aerobic} /></section>{/if}
       {/if}
       <div class="pair">
         {#if !empty && pol}

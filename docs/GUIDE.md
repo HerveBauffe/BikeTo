@@ -116,7 +116,7 @@ Don't want it? Turn it off in **Settings › Training**.
 
 <img src="../assets/screenshots/progress.png" alt="Progress" width="260">
 
-- **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good. **Aerobic progress** shows the watts you ride at the same heart rate, now and over the last year: when it goes up, your endurance is getting better.
+- **Load**: fitness, fatigue and form, weekly load, monotony, time in zones. Tap a number to see what it means and if yours is good. **Endurance** shows the watts you ride at the same easy heart rate, three months at a time over the last year: when the bars go up, your endurance is getting better.
 - **Totals**: distance, time and climbing by week, month and year. Pick the years to compare at the top.
 - **Power**: your best power for every duration, for any two periods you pick (the last 90 days, the same days a year ago, a year, a training block), and your last 8 weeks next to your best ever for sprints, attacks and climbs. **When tired** shows how much of it is left after 1,000 kJ of riding. Tap one of the bests at the bottom to open the ride it comes from.
 
