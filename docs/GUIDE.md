@@ -1,6 +1,6 @@
 # BikeTo guide
 
-What the app does and how it works, as of version 1.0.3. For download and build, see the [README](../README.md).
+What the app does and how it works, as of version 1.0.4. For download and build, see the [README](../README.md).
 
 - [Getting started](#getting-started)
 - [Today](#today)
