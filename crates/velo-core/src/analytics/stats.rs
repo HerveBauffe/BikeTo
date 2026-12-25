@@ -53,7 +53,7 @@ pub struct Totals {
 }
 
 impl Totals {
-    fn add(&mut self, a: &Activity) {
+    pub(super) fn add(&mut self, a: &Activity) {
         let metres = |v: Option<f64>| v.filter(|m| m.is_finite() && *m > 0.0).unwrap_or(0.0);
         self.moving_s += u64::from(a.moving_s);
         self.distance_m += metres(a.distance_m);

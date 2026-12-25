@@ -11,7 +11,7 @@
 //!   experience, goal, rider type, weak spots, cadence drills) used by the generator and,
 //!   later, the plan wizard. Absent until the rider sets it.
 //!
-//! - `settings/goals` ([`Goals`], D-33): rolling 7-day distance, time and TSS targets
+//! - `settings/goals` ([`Goals`], D-68): distance, time, climbing and TSS targets for 7 days, the month and the year
 //!   (set by `goals_set` in `analytics.rs`). Absent until the rider sets them.
 //!
 //! The theme stays per device in localStorage, as do remembered BLE devices (addresses
@@ -273,7 +273,7 @@ pub struct AllSettings {
     pub zones: ZoneTable,
     /// The training profile, `None` until set (the generator then shows its setup steps).
     pub training: Option<TrainingSettings>,
-    /// Weekly goals (`settings/goals`, D-33), `None` until set.
+    /// Goals (`settings/goals`, D-68), `None` until set.
     pub goals: Option<Goals>,
     /// Accepted ranges of FTP, max HR and LTHR (`Metric::range`): the one table the
     /// Settings inputs and the history editor read.
@@ -660,7 +660,7 @@ mod tests {
         let c = storage::open_in_memory().unwrap();
         assert_eq!(all(&c).unwrap().goals, None);
         assert_eq!(hr_profile(&c, 0), None, "no rider settings");
-        let g = Goals { updated_at: 4, weekly_distance_km: Some(150.0), weekly_hours: None, weekly_tss: Some(400.0) };
+        let g = Goals { updated_at: 4, weekly_distance_km: Some(150.0), weekly_tss: Some(400.0), ..Goals::default() };
         storage::put(&c, &g).unwrap();
         assert_eq!(all(&c).unwrap().goals, Some(g));
         let v = serde_json::to_value(all(&c).unwrap()).unwrap();

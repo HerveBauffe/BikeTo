@@ -11,7 +11,7 @@ export const METRICS: { value: StatMetric; label: string }[] = [
   { value: "ascent", label: "Elevation" },
 ];
 
-const FT_PER_M = 3.28084;
+export const FT_PER_M = 3.28084;
 
 /** Hours, km or mi, m or ft. */
 export function metricValue(t: Totals, m: StatMetric, units: Units): number {
@@ -21,7 +21,7 @@ export function metricValue(t: Totals, m: StatMetric, units: Units): number {
 }
 
 /** Rounded, with a no-break space between thousands. */
-const grouped = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, " ");
+export const grouped = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, " ");
 
 /** "12h30", "227 km", "1 240 m". */
 export function formatMetric(v: number, m: StatMetric, units: Units): string {

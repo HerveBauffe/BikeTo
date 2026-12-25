@@ -184,7 +184,7 @@ pub fn dashboard(
         curve90,
         curve56: power_curve(acts, Some(today.shift(1 - RADAR_DAYS).start_ms(tz_offset_min))),
         cp,
-        goals: goal_progress(goals, last(7)),
+        goals: goal_progress(goals, acts, tz_offset_min, today),
         missing_days: last(range)
             .iter()
             .flat_map(|d| std::iter::repeat_n(d.date, d.missing_load as usize))

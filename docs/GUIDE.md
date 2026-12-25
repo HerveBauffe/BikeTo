@@ -37,6 +37,8 @@ The calendar icon opens the month, where you can drag sessions around, and the h
 
 On a computer the month fills the window. Each week ends with your time and your load, ridden against planned, and the rides ahead show their profile.
 
+**Goals** sit below your session: distance, time, climbing or load, over the last 7 days, the month and the year. Set them in **Settings › Goals**. You only see how far along you are. If you want to know whether you are ahead or behind, tap **Am I on pace?**: it compares you with the same amount every day, and says what you need each week.
+
 ## Riding
 
 <img src="../assets/screenshots/ride.png" alt="Riding a workout" width="260">

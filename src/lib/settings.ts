@@ -74,7 +74,7 @@ export interface AllSettings {
   zones: ZoneTable;
   /** `settings/training` (D-32), null until the rider sets it. */
   training: TrainingSettings | null;
-  /** `settings/goals` (D-33), null until set (`goals_set` in analytics.ts). */
+  /** `settings/goals` (D-68), null until set (`goals_set` in analytics.ts). */
   goals: Goals | null;
   /** Accepted `[min, max]` of FTP, max HR and LTHR (Rust `Metric::range`): the one table. */
   thresholdRanges: Record<"ftp" | "maxHr" | "lthr", [number, number]>;

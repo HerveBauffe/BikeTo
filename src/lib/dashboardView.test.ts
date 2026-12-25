@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   SEILER, curveTicks, curveTickLabel, bucketMeans, dateTicks, domain,
-  durationLabel, goalView, hasValues, hoursLabel, kmFrom, kmIn, linePath, linear, logScale,
+  durationLabel, hasValues, hoursLabel, kmFrom, kmIn, linePath, linear, logScale,
   longDate, nearestIndex, nearestOf, niceStep, niceTicks, pctLabel, pickBests, rolling, shares, shortDate, signed, smoothingS, vsRange, withProjection,
   datedLabel, daysIn, homeWindow, panWindow, spanLabel, zoomWindow,
 } from "./dashboardView";
@@ -171,19 +171,11 @@ describe("bands and numbers", () => {
   });
 });
 
-describe("goals and units", () => {
+describe("units", () => {
   it("converts km and miles both ways", () => {
     expect(kmIn(160.9344, "mi")).toBeCloseTo(100);
     expect(kmFrom(100, "mi")).toBeCloseTo(160.9344);
     expect(kmIn(150, "km")).toBe(150);
-  });
-
-  it("goal views in the user's unit, capped bars", () => {
-    const d = goalView({ kind: "distance", target: 160.9344, done: 80.4672, pct: 50 }, "mi");
-    expect(d).toMatchObject({ label: "Distance", done: "50", target: "100 mi", pct: 50, reached: false });
-    const t = goalView({ kind: "time", target: 6, done: 6.5, pct: 108 }, "km");
-    expect(t).toMatchObject({ done: "6 h 30", target: "6 h", pct: 100, reached: true });
-    expect(goalView({ kind: "tss", target: 400, done: 123.4, pct: 30.85 }, "km")).toMatchObject({ done: "123", target: "400 TSS" });
   });
 });
 

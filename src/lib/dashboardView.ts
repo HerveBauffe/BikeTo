@@ -1,8 +1,8 @@
 // Dashboard and analytics display logic (pure, tested): scales and ticks for the hand-made SVG
-// charts, band labels and colours, goal formatting, series helpers.
+// charts, band labels and colours, series helpers.
 // The numbers themselves come from Rust (velo-core analytics, D-33).
 import type {
-  Best, Day, Fitness, FormBand, GoalProgress, PolarModel,
+  Best, Day, Fitness, FormBand, PolarModel,
 } from "./analytics";
 import type { Sport } from "./activities";
 import { ZONES } from "./chart";
@@ -260,30 +260,12 @@ export function signed(v: number, digits = 0): string {
   return `${v > 0 ? "+" : "−"}${s}`;
 }
 
-// ---- units and goals ----
+// ---- units ----
 
 /** km → the user's unit. */
 export const kmIn = (km: number, u: Units) => (u === "mi" ? km / KM_PER_MI : km);
 /** The user's unit → km. */
 export const kmFrom = (v: number, u: Units) => (u === "mi" ? v * KM_PER_MI : v);
-
-export interface GoalView { kind: GoalProgress["kind"]; label: string; done: string; target: string; pct: number; reached: boolean }
-
-/** A goal bar: label, "done / target" in the user's unit, width 0–100. */
-export function goalView(g: GoalProgress, u: Units): GoalView {
-  const pct = Math.max(0, Number.isFinite(g.pct) ? g.pct : 0);
-  const base = { kind: g.kind, pct: Math.min(100, pct), reached: pct >= 100 };
-  switch (g.kind) {
-    case "distance": {
-      const unit = u === "mi" ? "mi" : "km";
-      return { ...base, label: "Distance", done: `${Math.round(kmIn(g.done, u))}`, target: `${Math.round(kmIn(g.target, u))} ${unit}` };
-    }
-    case "time":
-      return { ...base, label: "Time", done: hoursLabel(g.done), target: hoursLabel(g.target) };
-    case "tss":
-      return { ...base, label: "Load", done: `${Math.round(g.done)}`, target: `${Math.round(g.target)} TSS` };
-  }
-}
 
 // ---- the window of a chart that scrolls (D-59, panZoom.ts) ----
 

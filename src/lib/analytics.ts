@@ -70,9 +70,14 @@ export interface Polarization {
 export interface CurvePoint { durationS: number; watts: number; activityId: string; startTime: number }
 export interface CpModel { cpW: number; r2: number }
 
-export type GoalKind = "distance" | "time" | "tss";
-/** Rolling 7 days incl. today. `target`/`done` in km, hours or TSS; `pct` 0–100+. */
-export interface GoalProgress { kind: GoalKind; target: number; done: number; pct: number }
+export type GoalKind = "distance" | "time" | "ascent" | "tss";
+/** The last 7 days incl. today, or the calendar month or year under way. */
+export type GoalPeriod = "week" | "month" | "year";
+/** Against the same amount every day (`expected` by last night); `perWeek` = what each week left needs,
+ *  null once reached or under 7 days before the end. */
+export interface GoalPace { expected: number; status: "ahead" | "onPace" | "behind"; daysLeft: number; perWeek: number | null }
+/** `target`/`done` in km, hours, m or TSS (rides only, but any activity for TSS); `pct` 0–100+. No pace for the week. */
+export interface GoalProgress { period: GoalPeriod; kind: GoalKind; target: number; done: number; pct: number; pace: GoalPace | null }
 
 export type Metric = "form" | "ramp" | "monotony" | "strain" | "restDays";
 export type Status = "low" | "good" | "caution" | "high";
@@ -145,8 +150,15 @@ export interface Stats {
 
 // ---- records ----
 
-/** `settings/goals`. A null target = no goal. */
-export interface Goals { updatedAt: number; weeklyDistanceKm: number | null; weeklyHours: number | null; weeklyTss: number | null }
+/** One period's targets; null = no goal. */
+export interface Targets { distanceKm: number | null; hours: number | null; ascentM: number | null; tss: number | null }
+/** `settings/goals` (D-68). */
+export interface Goals {
+  updatedAt: number;
+  weeklyDistanceKm: number | null; weeklyHours: number | null; weeklyAscentM: number | null; weeklyTss: number | null;
+  monthly: Targets;
+  yearly: Targets;
+}
 export type GoalsInput = Omit<Goals, "updatedAt">;
 
 // ---- command results ----
@@ -181,7 +193,7 @@ export const analyticsStats = (filter: SportFilter, tz: number = tzOffsetMin()) 
 export const activityAnalysis = (id: string) => invoke<ActivityAnalysis>("activity_analysis", { id, tzOffsetMin: tzOffsetMin() });
 /** Open the file picker (multiple `.fit`; Android: system picker) and import. Cancelling gives an empty report. */
 export const importPick = () => invoke<ImportReport>("activity_import_pick");
-/** Store the weekly goals (0 or null clears one). */
+/** Store the goals (0 or null clears one). */
 export const goalsSet = (goals: GoalsInput) => invoke<Goals>("goals_set", { goals });
 
 // ---- helpers ----

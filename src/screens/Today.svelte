@@ -1,12 +1,12 @@
 <script lang="ts">
   // The start screen: the week with today open. A strip of seven days (tap: go to the day; swipe: other
   // weeks), today's session with Start and Change, then what is coming up to the seventh day, where My
-  // time opens. After a change the days it altered are outlined, with Undo. Form, maintenance and the
-  // trainer follow as rows. A session the plan eased by itself says why (D-34). Month and settings
+  // time opens. After a change the days it altered are outlined, with Undo. The goals (D-68), form,
+  // maintenance and the trainer follow. A session the plan eased by itself says why (D-34). Month and settings
   // open from the top.
   import { innerHeight, innerWidth } from "svelte/reactivity/window";
   import { onMount } from "svelte";
-  import { dayOf, dashboard, shiftDay, type Day, type FormNow } from "../lib/analytics";
+  import { dayOf, dashboard, shiftDay, type Day, type FormNow, type GoalProgress } from "../lib/analytics";
   import * as activitiesApi from "../lib/activities";
   import { STATUS_LABEL, canRide, dayChips, dayNumber, durationText, isTargetOnly, weekRowLabel, weekTotals, type DayChip } from "../lib/calendarView";
   import { longDate, signed } from "../lib/dashboardView";
@@ -35,6 +35,7 @@
   import { maintenanceDone, progressText, type TaskView } from "../lib/wear";
   import { pager, onSideways, swipeDir } from "../lib/panZoom";
   import Cog from "../lib/Cog.svelte";
+  import GoalsCard from "../lib/GoalsCard.svelte";
   import Icon from "../lib/Icon.svelte";
   import InfoRow from "../lib/InfoRow.svelte";
   import MenuButton from "../lib/MenuButton.svelte";
@@ -49,6 +50,8 @@
   let monday = $state<Day | null>(null);
   let other = $state<Calendar | null>(null);
   let form = $state<FormNow | null>(null);
+  /** Null until read. */
+  let goals = $state.raw<GoalProgress[] | null>(shown.goals);
   /** Garmin's readiness for today (D-42), read-only; null when unknown or not connected. */
   let readiness = $state<Readiness | null>(null);
   let busy = $state(false);
@@ -148,7 +151,9 @@
     [monday, other] = [null, null];
   }
   async function loadForm() {
-    form = await dashboard(42).then((d) => d.form, () => null);
+    const d = await dashboard(42).catch(() => null);
+    form = d?.form ?? null;
+    if (d) goals = shown.goals = d.goals;
     readiness = await garminReadiness(dayOf()).catch(() => null);
   }
   /** What is stored, then again when the plan has adapted (a new day, new rides). */
@@ -240,8 +245,9 @@
     ].filter(Boolean).join(", ");
   };
 
+  const wide = $derived((innerWidth.current ?? 0) >= 840);
   /** A phone on its side: today's session comes first, then the week, form and trainer under it. */
-  const sideways = $derived((innerWidth.current ?? 0) >= 840 && (innerHeight.current ?? 900) < 500);
+  const sideways = $derived(wide && (innerHeight.current ?? 900) < 500);
 </script>
 
 <div class="notices">
@@ -274,12 +280,19 @@
     {/if}
 {/snippet}
 
+{#snippet objectives()}
+  {#if data && !monday && goals?.length}<GoalsCard {goals} today={day} units={settings.prefs.units} onedit={() => go("settings", false, "goals")} />{/if}
+{/snippet}
+
 {#snippet rows()}
     {#if !monday}
     <div class="rows">
       {#if form}
         <InfoRow icon="progress" title={`Form ${signed(form.formPct)} %`} onclick={() => go("dashboard")}
           sub={FORM_TEXT[form.band] + (readiness ? `. ${readinessLine(readiness)}` : "")} />
+      {/if}
+      {#if goals && !goals.length}
+        <InfoRow icon="goal" title="Set a goal" sub="Distance, time or climbing for the month or the year" onclick={() => go("settings", false, "goals")} />
       {/if}
       {#each due.slice(0, 1) as t (t.id)}
         <InfoRow icon="wrench" warn title={t.name} onclick={() => go("gear")}
@@ -372,6 +385,7 @@
       {/each}
     {/if}
     {#if sideways}{@render strip()}{@render rows()}{/if}
+    {#if wide}{@render objectives()}{/if}
   </div>
 
   <div class="more">
@@ -399,6 +413,7 @@
       </section>
     {/each}
 
+    {#if !wide}{@render objectives()}{/if}
     {#if !sideways}{@render rows()}{/if}
   </div>
 </div>

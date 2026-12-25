@@ -27,7 +27,7 @@ pub mod watch_hr;
 
 pub use dashboard::{Dashboard, FormNow, WeekSummary, dashboard};
 pub use day::Day;
-pub use goals::{GoalKind, GoalProgress, Goals, goal_progress};
+pub use goals::{GoalKind, GoalPace, GoalPeriod, GoalProgress, Goals, PaceStatus, Targets, goal_progress};
 pub use insight::{Insight, Metric, Status};
 pub use load::{DayLoad, Fitness, FormBand, RestDays, daily_loads, fitness_series, form_pct};
 pub use polarization::{PolarModel, Polarization, polarization};

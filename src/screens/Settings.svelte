@@ -3,7 +3,7 @@
   // birth year, heart rate with the draggable HR zone bar, threshold history), Devices (pairing), Training
   // profile (D-32), Goals, Ride, Controller (its buttons), Connections (Garmin, WebDAV sync) and More.
   // Everything saves on change; the thresholds and the zones wait for Save. The controller is not used here (D-36).
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { getVersion } from "@tauri-apps/api/app";
   import { commitNumber } from "../lib/rider";
   import HrZoneBar from "../lib/HrZoneBar.svelte";
@@ -42,7 +42,8 @@
   import { refreshLibrary } from "../lib/stores/library.svelte";
   import { gateway } from "../lib/stores/gateway.svelte";
   import { refreshGear } from "../lib/stores/gear.svelte";
-  import { kmFrom, kmIn } from "../lib/dashboardView";
+  import { GOAL_KINDS, PERIODS, goalUnit, goalsSummary, targetShown, targetsOf, withTarget } from "../lib/goals";
+  import type { GoalKind, GoalPeriod } from "../lib/analytics";
   import {
     powerZones, storageInfo, wPerKg, distanceUnit,
     type Difficulty, type Preferences, type StorageInfo, type Units,
@@ -300,42 +301,37 @@
     if (pendingThr.length) void saveThr();
   }
 
-  // Weekly goals (D-33): distance in the user's unit, hours, TSS; empty = no goal.
-  let goalDist = $state<number | null>(null);
-  let goalHours = $state<number | null>(null);
-  let goalTss = $state<number | null>(null);
+  // Goals (D-68), one period at a time: distance and climbing in the user's unit, hours, TSS; empty = no goal.
   const units = $derived(settings.prefs.units);
+  let goalPeriod = $state<GoalPeriod>("week");
+  let goalDraft = $state<Record<GoalKind, number | null>>({ distance: null, time: null, ascent: null, tss: null });
+  const GOAL_STEP: Record<GoalKind, number> = { distance: 10, time: 0.5, ascent: 100, tss: 25 };
+  /** Where the arrows land from an empty field, for 7 days. */
+  const GOAL_START = $derived<Record<GoalKind, number>>({ distance: units === "mi" ? 100 : 150, time: settings.training.weeklyHours, ascent: units === "mi" ? 5000 : 1500, tss: 400 });
+  const WEEKS_IN = { week: 1, month: 4, year: 50 };
+  const goalStep = $derived((k: GoalKind) => GOAL_STEP[k] * (goalPeriod === "year" ? 10 : 1));
   function goalsFromStore() {
-    const g = settings.goals;
-    goalDist = g?.weeklyDistanceKm != null ? Math.round(kmIn(g.weeklyDistanceKm, settings.prefs.units)) : null;
-    goalHours = g?.weeklyHours ?? null;
-    goalTss = g?.weeklyTss ?? null;
+    const t = targetsOf(settings.goals, goalPeriod);
+    for (const { kind } of GOAL_KINDS) goalDraft[kind] = targetShown(t, kind, settings.prefs.units);
   }
-  // Units changed: show the distance goal in the new unit.
-  let goalUnits = settings.prefs.units;
+  // Another period, or other units.
   $effect(() => {
-    if (units === goalUnits) return;
-    goalUnits = units;
-    goalsFromStore();
+    void [goalPeriod, units];
+    untrack(goalsFromStore);
   });
-  /** Optional goal: empty or ≤ 0 → null; stepping up from empty lands on `start`. */
-  function goalValue(v: number | null, prev: number | null, step: number, hi: number, start: number, digits = 0): number | null {
-    if (!isNum(v) || v <= 0) return null;
-    if (prev == null && v <= step) return start;
-    const f = 10 ** digits;
-    return Math.round(Math.min(hi, v) * f) / f;
-  }
-  function commitGoals() {
-    const g = settings.goals;
-    const prevDist = g?.weeklyDistanceKm != null ? Math.round(kmIn(g.weeklyDistanceKm, units)) : null;
-    goalDist = goalValue(goalDist, prevDist, 10, 5000, units === "mi" ? 100 : 150);
-    goalHours = goalValue(goalHours, g?.weeklyHours ?? null, 0.5, 60, settings.training.weeklyHours, 1);
-    goalTss = goalValue(goalTss, g?.weeklyTss ?? null, 25, 3000, 400);
-    saving(() => saveGoals({
-      weeklyDistanceKm: goalDist == null ? null : Math.round(kmFrom(goalDist, units) * 10) / 10,
-      weeklyHours: goalHours,
-      weeklyTss: goalTss,
-    }), "Saved, shown in Progress");
+  let goalSaves: Promise<unknown> = Promise.resolve();
+  function commitGoal(k: GoalKind) {
+    const v = goalDraft[k];
+    const had = targetShown(targetsOf(settings.goals, goalPeriod), k, units);
+    const next = !isNum(v) || v <= 0 ? null : had == null && v <= goalStep(k) ? GOAL_START[k] * WEEKS_IN[goalPeriod] : k === "time" ? Math.round(v * 10) / 10 : Math.round(v);
+    const period = goalPeriod;
+    // One at a time: each save starts from the goals the one before it stored.
+    goalSaves = goalSaves.then(() => saving(async () => {
+      // The first goal stored keeps the weekly hours that stood by default.
+      const base = settings.goals ?? withTarget(null, "week", "time", settings.trainingSet ? settings.training.weeklyHours : null, units);
+      await saveGoals(withTarget(base, period, k, next, units));
+      if (period === goalPeriod) goalDraft[k] = targetShown(targetsOf(settings.goals, period), k, units);
+    }, "Saved, shown on Today"));
   }
 
   const pref = (patch: Partial<Preferences>) => saving(() => savePreferences(patch), "Saved, applies from the next ride");
@@ -575,14 +571,11 @@
   const DIFFICULTY: { value: Difficulty; label: string }[] = [
     { value: "easy", label: "Easy" }, { value: "medium", label: "Medium" }, { value: "hard", label: "Hard" },
   ];
-  const goalText = $derived([
-    goalDist != null ? `${goalDist} ${distanceUnit(units)}` : null, goalHours != null ? `${goalHours} h` : null, goalTss != null ? `${goalTss} TSS` : null,
-  ].filter((x) => x).join(", "));
   const sections = $derived<{ id: Section; icon: IconName; sub: string; warn?: boolean }[]>([
     { id: "you", icon: "user", sub: pendingThr.length ? "Changes not saved yet" : `FTP ${settings.ftpW} W, ${settings.weightKg} kg`, warn: pendingThr.length > 0 },
     { id: "devices", icon: "bluetooth", sub: "Trainer, controller, heart rate" },
     { id: "training", icon: "calendar", sub: profileHeadline(settings.training) },
-    { id: "goals", icon: "goal", sub: goalText ? `${goalText} a week` : "None set" },
+    { id: "goals", icon: "goal", sub: goalsSummary(settings.goals, units) || "None set" },
     { id: "ride", icon: "play", sub: "Start, pause, sounds, units" },
     { id: "controller", icon: "controller", sub: gateway.on ? "Its buttons go to another app" : "What each button does" },
     {
@@ -708,19 +701,14 @@
   {:else if section === "goals"}
   <section id="goals">
     <div class="card">
-      <label class="field">
-        <span class="name">Weekly distance<small class="muted">Optional, rolling 7 days</small></span>
-        <span class="ctl"><input type="number" min="0" max="5000" step="10" placeholder="—" bind:value={goalDist} onchange={commitGoals} /><span class="unit">{distanceUnit(units)}</span></span>
-      </label>
-      <label class="field">
-        <span class="name">Weekly time<small class="muted">Optional{settings.goals ? "" : `, default: your training profile's ${settings.training.weeklyHours} h`}</small></span>
-        <span class="ctl"><input type="number" min="0" max="60" step="0.5" placeholder="—" bind:value={goalHours} onchange={commitGoals} /><span class="unit">h</span></span>
-      </label>
-      <label class="field">
-        <span class="name">Weekly load<small class="muted">Optional, TSS (or hrTSS)</small></span>
-        <span class="ctl"><input type="number" min="0" max="3000" step="25" placeholder="—" bind:value={goalTss} onchange={commitGoals} /><span class="unit">TSS</span></span>
-      </label>
-      <p class="hint muted">See how far you are in Progress. Empty a field (or set 0) to remove that goal.</p>
+      <Segmented label="Period" options={PERIODS} value={goalPeriod} onchange={(p) => (goalPeriod = p)} />
+      {#each GOAL_KINDS as g (g.kind)}
+        <label class="field">
+          <span class="name">{g.label}{#if g.kind === "time" && goalPeriod === "week" && !settings.goals}<small class="muted">Default: your training profile's {settings.training.weeklyHours} h</small>{:else if g.kind === "tss"}<small class="muted">All your activities, in TSS</small>{:else if g.kind === "ascent"}<small class="muted">Outdoors</small>{/if}</span>
+          <span class="ctl"><input type="number" min="0" step={goalStep(g.kind)} placeholder="—" bind:value={goalDraft[g.kind]} onchange={() => commitGoal(g.kind)} /><span class="unit">{goalUnit(g.kind, units)}</span></span>
+        </label>
+      {/each}
+      <p class="hint muted">{goalPeriod === "week" ? "The last 7 days, today included." : `The calendar ${goalPeriod}.`} Rides count, indoors and out. Today shows how far you are. Empty a field to remove that goal.</p>
     </div>
   </section>
   {:else if section === "ride"}

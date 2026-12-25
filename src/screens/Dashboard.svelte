@@ -5,8 +5,8 @@
 </script>
 
 <script lang="ts">
-  // Progress (D-33), in three views. Load: form on its gauge, fitness chart, weekly load, intensity,
-  // goals and the load metrics; Totals (D-58); Power curve. All numbers come from Rust
+  // Progress (D-33), in three views. Load: form on its gauge, fitness chart, weekly load, intensity
+  // and the load metrics; Totals (D-58); Power curve. All numbers come from Rust
   // (`analytics_dashboard`); this page only lays them out.
   // On a focused chart, left/right move its cursor.
   import { listen } from "@tauri-apps/api/event";
@@ -15,7 +15,7 @@
   import { dashboard, type Dashboard, type Metric } from "../lib/analytics";
   import {
     KEY_BESTS, POLAR_MODELS, SEILER, dateOfMs, daysIn, durationLabel, homeWindow, withProjection, type FitWindow,
-    goalView, pctLabel, shares, signed, vsRange,
+    pctLabel, shares, signed, vsRange,
   } from "../lib/dashboardView";
   import { go } from "../lib/stores/router.svelte";
   import { settings } from "../lib/stores/settings.svelte";
@@ -44,8 +44,7 @@
   const units = $derived(settings.prefs.units);
   const form = $derived(dash?.form ?? null);
   const empty = $derived(!!dash && !dash.form && dash.fitness.every((f) => f.load === 0));
-  const tssGoal = $derived(dash?.goals.find((g) => g.kind === "tss")?.target ?? null);
-  const goals = $derived((dash?.goals ?? []).map((g) => goalView(g, units)));
+  const tssGoal = $derived(dash?.goals.find((g) => g.period === "week" && g.kind === "tss")?.target ?? null);
   const pol = $derived(dash?.polarization ?? null);
   /** Best ever at the key durations, per kilo when the weight is known. */
   const bestTiles = $derived((dash?.curve ?? []).filter((p) => KEY_BESTS.includes(p.durationS)).map((p) => ({
@@ -180,56 +179,47 @@
           <WeeklyLoadChart weeks={dash.weeks} {units} {tssGoal} planned={dash.plannedWeeks} />
         </section>
       {/if}
-      {#if !empty && pol}
-        <section class="card" aria-label="Intensity distribution">
-          <h2>Where the time went, 28 days</h2>
-          {#if polTotal > 0}
-            <div class="split" role="img" aria-label={SEILER.map((z, i) => `${z.name} ${pctLabel(polPct[i])}`).join(", ")}>
-              {#each SEILER as z, i (z.name)}{#if polPct[i] > 0}<i style:flex-grow={polPct[i]} style:background={z.color}></i>{/if}{/each}
-            </div>
-            <ul class="zones">
-              {#each SEILER as z, i (z.name)}
-                {@const at = vsRange(pol.pct[i], z.target)}
-                <li><i style:background={z.color}></i><span class="name">{z.name} <span class="muted">{z.detail.replace("–", " and ")}</span></span><b>{pctLabel(polPct[i])}</b><span class="target" class:off={at !== "in"}>{at === "in" ? "" : `${at} `}target {z.target[0]} to {z.target[1]} %</span></li>
+      <div class="pair">
+        {#if !empty && pol}
+          <section class="card" aria-label="Intensity distribution">
+            <h2>Where the time went, 28 days</h2>
+            {#if polTotal > 0}
+              <div class="split" role="img" aria-label={SEILER.map((z, i) => `${z.name} ${pctLabel(polPct[i])}`).join(", ")}>
+                {#each SEILER as z, i (z.name)}{#if polPct[i] > 0}<i style:flex-grow={polPct[i]} style:background={z.color}></i>{/if}{/each}
+              </div>
+              <ul class="zones">
+                {#each SEILER as z, i (z.name)}
+                  {@const at = vsRange(pol.pct[i], z.target)}
+                  <li><i style:background={z.color}></i><span class="name">{z.name} <span class="muted">{z.detail.replace("–", " and ")}</span></span><b>{pctLabel(polPct[i])}</b><span class="target" class:off={at !== "in"}>{at === "in" ? "" : `${at} `}target {z.target[0]} to {z.target[1]} %</span></li>
+                {/each}
+              </ul>
+              <p class="muted">
+                {POLAR_MODELS[pol.model]}{pol.index != null ? `, index ${pol.index.toFixed(2)} (polarized above 2)` : ""}.
+                {pol.hrBasedS > 0 ? `${pctLabel(hrShare)} of this time comes from heart rate.` : ""}
+              </p>
+            {:else}
+              <p class="muted">No time in zones in the last 28 days. It needs power with an FTP, or heart rate with a maximum.</p>
+            {/if}
+          </section>
+        {/if}
+        {#if !empty}
+          <section class="card" aria-label="Load details">
+            <h2>How you load, 7 days</h2>
+            <div class="rows">
+              {#each dash.insights.filter((i) => i.metric !== "form") as i (i.metric)}
+                <InsightRow insight={i} open={openMetric === i.metric} ontoggle={() => (openMetric = openMetric === i.metric ? null : i.metric)} />
               {/each}
-            </ul>
+            </div>
             <p class="muted">
-              {POLAR_MODELS[pol.model]}{pol.index != null ? `, index ${pol.index.toFixed(2)} (polarized above 2)` : ""}.
-              {pol.hrBasedS > 0 ? `${pctLabel(hrShare)} of this time comes from heart rate.` : ""}
+              {dash.rest.last28} rest days in 28 days{dash.rest.daysSinceLast == null ? "" : dash.rest.daysSinceLast === 0 ? ", the last one today" : `, the last one ${dash.rest.daysSinceLast} day${dash.rest.daysSinceLast > 1 ? "s" : ""} ago`}.
             </p>
-          {:else}
-            <p class="muted">No time in zones in the last 28 days. It needs power with an FTP, or heart rate with a maximum.</p>
-          {/if}
-        </section>
-      {/if}
-      <section class="card" aria-label="Goals">
-        <div class="card-head"><h2>Goals, last 7 days</h2><button class="link" onclick={() => go("settings", false, "goals")}>Edit</button></div>
-        {#each goals as g (g.kind)}
-          <div class="goal">
-            <div><span>{g.label}</span><span><b>{g.done}</b> <span class="muted">of {g.target}</span></span></div>
-            <div class="track" role="progressbar" aria-label={g.label} aria-valuenow={Math.round(g.pct)} aria-valuemin="0" aria-valuemax="100"><i style:width={`${g.pct}%`}></i></div>
-          </div>
-        {:else}
-          <p class="muted">No goals set.</p>
-        {/each}
-      </section>
-      {#if !empty}
-        <section class="card wide" aria-label="Load details">
-          <h2>How you load, 7 days</h2>
-          <div class="rows">
-            {#each dash.insights.filter((i) => i.metric !== "form") as i (i.metric)}
-              <InsightRow insight={i} open={openMetric === i.metric} ontoggle={() => (openMetric = openMetric === i.metric ? null : i.metric)} />
-            {/each}
-          </div>
-          <p class="muted">
-            {dash.rest.last28} rest days in 28 days{dash.rest.daysSinceLast == null ? "" : dash.rest.daysSinceLast === 0 ? ", the last one today" : `, the last one ${dash.rest.daysSinceLast} day${dash.rest.daysSinceLast > 1 ? "s" : ""} ago`}.
-          </p>
-          {#if missing > 0}
-            <p class="muted">{missing} {missing === 1 ? "activity has" : "activities have"} no load. Without power, load needs heart rate and your maximum or threshold heart rate.</p>
-            <button class="link" onclick={() => go("settings")}>Set heart rate in Settings</button>
-          {/if}
-        </section>
-      {/if}
+            {#if missing > 0}
+              <p class="muted">{missing} {missing === 1 ? "activity has" : "activities have"} no load. Without power, load needs heart rate and your maximum or threshold heart rate.</p>
+              <button class="link" onclick={() => go("settings")}>Set heart rate in Settings</button>
+            {/if}
+          </section>
+        {/if}
+      </div>
     </div>
   </div>
 {:else if !error}
@@ -271,8 +261,8 @@
   .grid { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); gap: 12px; }
   .grid .card, .more { border-radius: 28px; padding: 22px 24px; }
   .grid .card { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .wide { grid-column: 1 / -1; }
-  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; grid-column: 1 / -1; gap: 12px; }
+  .pair > :global(:only-child) { grid-column: 1 / -1; }
   .link { min-height: 44px; padding: 0 14px; background: transparent; color: var(--primary); font-weight: 600; }
   .split { display: flex; gap: 4px; height: 18px; filter: var(--zone-filter); }
   .split i { flex: 1 1 0; min-width: 4px; border-radius: 6px; }
@@ -283,12 +273,8 @@
   .zones b { font-weight: 700; font-variant-numeric: tabular-nums; }
   .target { width: 11.5rem; text-align: right; color: var(--muted); font-size: 0.88rem; }
   .target.off { color: var(--warn); }
-  .goal > div:first-child { display: flex; justify-content: space-between; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
-  .goal b { font-weight: 700; }
-  .track { height: 8px; border-radius: 4px; background: var(--highest); overflow: hidden; }
-  .track i { display: block; height: 100%; border-radius: 4px; background: var(--primary); }
   .rows { display: grid; gap: 3px; }
-  @media (max-width: 1000px) { .grid { grid-template-columns: minmax(0, 1fr); } .form dl { margin-left: 0; } }
+  @media (max-width: 1000px) { .grid, .pair { grid-template-columns: minmax(0, 1fr); } .form dl { margin-left: 0; } }
   .curve { display: flex; flex-direction: column; gap: 12px; }
   .cphead { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 48px; }
   .cphead p { margin: 0; }

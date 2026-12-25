@@ -1,5 +1,5 @@
 //! Analytics commands (D-33): the dashboard, the per-activity analysis, FIT
-//! import and weekly goals.
+//! import and goals.
 //!
 //! All the math lives in `velo_core::analytics`; this module loads records, calls it and
 //! returns plain structs. The heavy commands (decoding FIT files) run on a blocking
@@ -170,8 +170,8 @@ async fn blocking<T: Send + 'static>(app: AppHandle, f: impl FnOnce(&AppHandle) 
 // ---------------------------------------------------------------------------
 // Dashboard
 
-/// The weekly goals: the stored record, else a time goal from the training profile's
-/// weekly hours (D-33), else none.
+/// The goals: the stored record, else a weekly time goal from the training profile's
+/// weekly hours (D-68), else none.
 fn effective_goals(conn: &rusqlite::Connection) -> storage::Result<Goals> {
     if let Some(g) = settings::goals(conn)? {
         return Ok(g);
@@ -611,23 +611,40 @@ pub async fn activity_import_pick(app: AppHandle) -> Result<ImportReport, String
 // ---------------------------------------------------------------------------
 // Goals
 
-/// Weekly goals from the UI (`goals_set`): no `updatedAt`; 0 or less clears a goal.
+/// Goals from the UI (`goals_set`): no `updatedAt`; 0 or less clears a goal.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct GoalsInput {
     pub weekly_distance_km: Option<f64>,
     pub weekly_hours: Option<f64>,
+    pub weekly_ascent_m: Option<f64>,
     pub weekly_tss: Option<f64>,
+    pub monthly: an::Targets,
+    pub yearly: an::Targets,
 }
 
 impl GoalsInput {
     pub fn sanitized(self, now_ms: i64) -> Goals {
         let pos = |v: Option<f64>, max: f64| v.filter(|x| x.is_finite() && *x > 0.0).map(|x| x.min(max));
+        // `weeks` in the period: a week's limits, that many times.
+        let clean = |t: an::Targets, weeks: f64| an::Targets {
+            distance_km: pos(t.distance_km, 10_000.0 * weeks),
+            hours: pos(t.hours, 100.0 * weeks),
+            ascent_m: pos(t.ascent_m, 100_000.0 * weeks),
+            tss: pos(t.tss, 5_000.0 * weeks),
+        };
+        let week = clean(
+            an::Targets { distance_km: self.weekly_distance_km, hours: self.weekly_hours, ascent_m: self.weekly_ascent_m, tss: self.weekly_tss },
+            1.0,
+        );
         Goals {
             updated_at: now_ms,
-            weekly_distance_km: pos(self.weekly_distance_km, 10_000.0),
-            weekly_hours: pos(self.weekly_hours, 100.0),
-            weekly_tss: pos(self.weekly_tss, 5_000.0),
+            weekly_distance_km: week.distance_km,
+            weekly_hours: week.hours,
+            weekly_ascent_m: week.ascent_m,
+            weekly_tss: week.tss,
+            monthly: clean(self.monthly, 5.0),
+            yearly: clean(self.yearly, 53.0),
         }
     }
 }
@@ -1320,8 +1337,11 @@ mod tests {
         storage::put(&db.conn(), &t).unwrap();
         let g = effective_goals(&db.conn()).unwrap();
         assert_eq!(g.weekly_hours, Some(t.profile.weekly_hours));
-        let stored = GoalsInput { weekly_distance_km: Some(100.0), weekly_hours: Some(-1.0), weekly_tss: Some(f64::NAN) }.sanitized(3);
+        let stored = GoalsInput { weekly_distance_km: Some(100.0), weekly_hours: Some(-1.0), weekly_tss: Some(f64::NAN),
+            yearly: an::Targets { distance_km: Some(8000.0), hours: Some(0.0), ascent_m: Some(1e12), tss: None }, ..Default::default() }.sanitized(3);
         assert_eq!((stored.weekly_distance_km, stored.weekly_hours, stored.weekly_tss), (Some(100.0), None, None));
+        assert_eq!(stored.yearly, an::Targets { distance_km: Some(8000.0), hours: None, ascent_m: Some(5_300_000.0), tss: None });
+        assert_eq!(stored.monthly, an::Targets::default());
         storage::put(&db.conn(), &stored).unwrap();
         assert_eq!(effective_goals(&db.conn()).unwrap(), stored);
     }

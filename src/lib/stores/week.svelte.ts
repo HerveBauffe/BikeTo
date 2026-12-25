@@ -1,13 +1,13 @@
 // The last change made to the week: its message, the days it altered, and Undo, until the next
 // change or until the app closes.
-import type { Day } from "../analytics";
+import type { Day, GoalProgress } from "../analytics";
 import type { Calendar, Today } from "../plan";
 import { changeText, weekApply, weekUndo, type ChangedDay, type WeekChange } from "../week";
 
 export const lastChange = $state<{ text: string | null; changed: ChangedDay[]; undo: boolean }>({ text: null, changed: [], undo: false });
 
 /** What Today showed last, shown again at once while it refreshes. */
-export const shown: { data: Today | null; cal: Calendar | null } = { data: null, cal: null };
+export const shown: { data: Today | null; cal: Calendar | null; goals: GoalProgress[] | null } = { data: null, cal: null, goals: null };
 
 export function clearChange() {
   Object.assign(lastChange, { text: null, changed: [], undo: false });

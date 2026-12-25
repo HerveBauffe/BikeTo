@@ -41,7 +41,7 @@ export const settings = $state({
   training: { ...DEFAULT_TRAINING } as TrainingProfile,
   /** The training profile was stored at least once (else the generator offers its setup). */
   trainingSet: false,
-  /** Weekly goals (D-33, `settings/goals`); null until set. */
+  /** Goals (D-68, `settings/goals`); null until set. */
   goals: null as Goals | null,
   /** HR zone model (D-51); null = the defaults (% HR reserve). */
   hrZones: null as HrZoneModel | null,
@@ -135,7 +135,7 @@ export async function saveTraining(p: TrainingProfile) {
   settings.trainingSet = true;
 }
 
-/** Store the weekly goals (a null or 0 target clears it). */
+/** Store the goals (a null or 0 target clears it). */
 export async function saveGoals(g: GoalsInput) {
   settings.goals = await goalsSet(g);
 }
