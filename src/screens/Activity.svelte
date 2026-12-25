@@ -26,7 +26,9 @@
   import { garminBadge } from "../lib/garmin";
   import { onGarminSynced } from "../lib/stores/garmin.svelte";
   import { get as getActivity, workoutFit, type ActivityWorkout, type PlannedFit } from "../lib/activities";
+  import EffortList from "../lib/EffortList.svelte";
   import StepTable from "../lib/StepTable.svelte";
+  import { rideInsight, type RideInsight } from "../lib/rideInsight";
   import { fitSummary, plannedNote, stepRows, targetPieces } from "../lib/workoutFit";
   import { gear, refreshGear } from "../lib/stores/gear.svelte";
   import { RIDE_TYPES, isCycling, rideTypeOfSport, sportOfRideType, type RideType } from "../lib/wear";
@@ -69,8 +71,16 @@
     plannedLoaded = true;
   }
 
+  // What the ride taught. Asked again once it is rated: the effort is part of it.
+  let insight = $state<RideInsight | null>(null);
+  async function loadInsight(id: string) {
+    const i = await rideInsight(id).catch(() => null);
+    if (history.current?.id === id) insight = i;
+  }
+
   async function loadDetail(id: string) {
     void loadPlanned(id);
+    void loadInsight(id);
     detailLoading = true;
     try {
       detail = await activityAnalysis(id);
@@ -246,6 +256,10 @@
         <p class="hint muted">The planned workout couldn't be lined up with this ride.</p>
       {/if}
     </section>
+
+    {#if insight?.efforts}
+      <section class="card" aria-label="Efforts"><EffortList efforts={insight.efforts} ftpW={a.ftpW} /></section>
+    {/if}
 
     <div class="cards">
       {#if an?.zoneS}
