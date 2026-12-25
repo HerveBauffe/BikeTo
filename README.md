@@ -52,9 +52,6 @@ I grew tired of having Garmin to record my workouts, intervals.icu to plan my tr
 
 # Roadmap
 
-- Make HR and power graph more meaningful in activity analysis
-- Better calendar on desktop
-- Add new goals
 - Fix the virtual gears feel
 
 # Build
