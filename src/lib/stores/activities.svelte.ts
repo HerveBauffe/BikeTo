@@ -39,6 +39,11 @@ export function openActivity(a: Activity) {
   go("activity");
 }
 
+/** Open an activity known by its id; an error when it is gone. */
+export async function openActivityId(id: string) {
+  openActivity(history.list.find((x) => x.id === id) ?? (await api.get(id)));
+}
+
 /** Replace an activity everywhere it is shown. */
 export function replaceActivity(a: Activity) {
   history.list = history.list.map((x) => (x.id === a.id ? a : x));

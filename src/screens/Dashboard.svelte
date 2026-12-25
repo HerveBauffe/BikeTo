@@ -2,6 +2,9 @@
   import type { Dashboard as Data } from "../lib/analytics";
   /** What Progress showed last, shown again at once while it refreshes. */
   let last: Data | null = null;
+  type View = "load" | "stats" | "curve";
+  /** Where the rider was when they opened a ride from here, to come back to. */
+  let left: { view: View; scroll: number } | null = null;
 </script>
 
 <script lang="ts">
@@ -10,7 +13,7 @@
   // (`analytics_dashboard`); this page only lays them out.
   // On a focused chart, left/right move its cursor.
   import { listen } from "@tauri-apps/api/event";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { onGarminSynced } from "../lib/stores/garmin.svelte";
   import { dashboard, type Dashboard, type Metric } from "../lib/analytics";
   import {
@@ -18,6 +21,7 @@
     pctLabel, shares, signed, vsRange,
   } from "../lib/dashboardView";
   import { go } from "../lib/stores/router.svelte";
+  import { openActivityId } from "../lib/stores/activities.svelte";
   import { settings } from "../lib/stores/settings.svelte";
   import Segmented from "../lib/Segmented.svelte";
   import FitnessChart from "../lib/FitnessChart.svelte";
@@ -32,7 +36,9 @@
   import Tiles from "../lib/Tiles.svelte";
   import Stats from "./Stats.svelte";
 
-  let view = $state<"load" | "stats" | "curve">("load");
+  const cameFrom = left;
+  left = null;
+  let view = $state<View>(cameFrom?.view ?? "load");
   /** The fitness chart's days once the rider moved or zoomed; null = six weeks around today (D-59). */
   let fitView = $state.raw<FitWindow | null>(null);
   let dash = $state.raw<Dashboard | null>(last);
@@ -46,10 +52,22 @@
   const empty = $derived(!!dash && !dash.form && dash.fitness.every((f) => f.load === 0));
   const tssGoal = $derived(dash?.goals.find((g) => g.period === "week" && g.kind === "tss")?.target ?? null);
   const pol = $derived(dash?.polarization ?? null);
-  /** Best ever at the key durations, per kilo when the weight is known. */
+  /** Open the ride of a best effort; Back returns here, at the same place. */
+  async function openRide(id: string) {
+    left = { view, scroll: scrollY };
+    try {
+      await openActivityId(id);
+    } catch (e) {
+      left = null;
+      error = String(e);
+    }
+  }
+  /** Best ever at the key durations, per kilo when the weight is known; each opens its ride. */
   const bestTiles = $derived((dash?.curve ?? []).filter((p) => KEY_BESTS.includes(p.durationS)).map((p) => ({
     label: durationLabel(p.durationS), value: String(Math.round(p.watts)), unit: "W",
     sub: `${settings.weightKg ? `${(p.watts / settings.weightKg).toFixed(1)} W/kg, ` : ""}${dateOfMs(p.startTime)}`,
+    onclick: () => void openRide(p.activityId),
+    opens: `${durationLabel(p.durationS)}: open the ride of ${dateOfMs(p.startTime)}`,
   })));
   const polTotal = $derived(pol ? pol.seconds.reduce((a, b) => a + b, 0) : 0);
   const hrShare = $derived(pol && polTotal ? (pol.hrBasedS / polTotal) * 100 : 0);
@@ -92,6 +110,8 @@
     // A Garmin sync may import activities or change the weight.
     const offSynced = onGarminSynced(() => void load());
     void load();
+    // Once the charts have their width, and so their height.
+    if (cameFrom) void tick().then(() => requestAnimationFrame(() => requestAnimationFrame(() => scrollTo(0, cameFrom.scroll))));
     // Re-analysis after an FTP or HR profile change (D-50).
     const offChanged = listen("analytics:changed", () => void load());
     return () => {
@@ -130,7 +150,7 @@
       </div>
       <section class="card" aria-label="Power capacity">
         <h2>Power capacity</h2>
-        <PowerRadar curve={dash.curve} recent={dash.curve56} weightKg={settings.weightKg} />
+        <PowerRadar curve={dash.curve} recent={dash.curve56} weightKg={settings.weightKg} onopen={openRide} />
       </section>
       <section class="card" aria-label="Best power by duration">
         <h2>Best power by duration</h2>

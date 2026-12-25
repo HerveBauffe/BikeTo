@@ -5,9 +5,8 @@
   import { dateOfMs, durationLabel } from "./dashboardView";
   import { RADAR_GROUPS, arc, groupPct, onCircle, polygon, radar } from "./powerRadar";
   import Segmented from "./Segmented.svelte";
-  import { history, openActivity, refreshHistory } from "./stores/activities.svelte";
 
-  let { curve, recent, weightKg }: { curve: CurvePoint[]; recent: CurvePoint[]; weightKg: number | null } = $props();
+  let { curve, recent, weightKg, onopen }: { curve: CurvePoint[]; recent: CurvePoint[]; weightKg: number | null; onopen: (activityId: string) => void } = $props();
 
   const spokes = $derived(radar(curve, recent));
   let show = $state<"recent" | "best">("recent");
@@ -30,12 +29,6 @@
   const tilt = (i: number) => (i > 3 && i < 9 ? i * 30 - 180 : i * 30);
   const perKg = (w: number) => (weightKg ? `, ${(w / weightKg).toFixed(1)} W/kg` : "");
   const shown = (i: number) => (show === "recent" ? spokes![i].recent : spokes![i].best);
-
-  async function open(id: string) {
-    if (!history.loaded) await refreshHistory();
-    const a = history.list.find((x) => x.id === id);
-    if (a) openActivity(a);
-  }
 
   function key(e: KeyboardEvent) {
     const by = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
@@ -84,7 +77,7 @@
         <div class="readout" aria-live="polite">
           <b class="when">{durationLabel(spoke.durationS)}</b>
           {#each [{ k: "recent", label: "Last 8 weeks", p: spoke.recent }, { k: "best", label: "Best ever", p: spoke.best }] as row (row.k)}
-            <button disabled={!row.p} onclick={() => row.p && open(row.p.activityId)}>
+            <button disabled={!row.p} onclick={() => row.p && onopen(row.p.activityId)}>
               <span class="name"><i class={row.k}></i>{row.label}</span>
               {#if row.p}<span><b>{Math.round(row.p.watts)} W</b>{perKg(row.p.watts)}</span><span class="date">{dateOfMs(row.p.startTime)}</span>{:else}<span>No effort</span>{/if}
             </button>
