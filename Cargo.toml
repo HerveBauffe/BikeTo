@@ -25,6 +25,12 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+# Reading a ride's file is ten times slower unoptimised, and a new analysis reads them all.
+[profile.dev.package.velo-core]
+opt-level = 2
+[profile.dev.package.fitparser]
+opt-level = 2
+
 # Release: small first (the APK), but the plan engine stays fast, since a replan runs on the phone.
 [profile.release]
 opt-level = "s"
