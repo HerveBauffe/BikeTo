@@ -17,7 +17,6 @@
 
 pub mod aerobic;
 pub mod block;
-pub mod compare;
 pub mod dashboard;
 pub mod day;
 pub mod efforts;

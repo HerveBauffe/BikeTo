@@ -1,6 +1,5 @@
 //! What a ride and a training block taught (the logic is in `velo_core::analytics`): the
-//! efforts of a ride, the earlier ride it compares with and its verdict; the review of the
-//! blocks that are over. Reads only: nothing here changes the plan.
+//! efforts of a ride and its verdict; the review of the blocks that are over. Reads only: nothing here changes the plan.
 
 use crate::analytics::{blocking, ensure_backfill, planned_fit};
 use crate::storage::{self, Db};
@@ -8,8 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 use velo_core::activity::Activity;
 use velo_core::analytics::block::{self, BlockReview};
-use velo_core::analytics::compare::{Comparison, RideSide, best_match, compare};
-use velo_core::analytics::efforts::{self, EffortSource, Efforts};
+use velo_core::analytics::efforts::{self, Efforts};
 use velo_core::analytics::verdict::{Verdict, VerdictInput, verdict};
 use velo_core::analytics::{CurvePoint, Day, aerobic, fit_import, power_curve_between};
 use velo_core::plan::{PlannedSession, SessionKind};
@@ -21,7 +19,6 @@ type Result<T> = std::result::Result<T, String>;
 #[serde(rename_all = "camelCase")]
 pub struct RideInsight {
     pub efforts: Option<Efforts>,
-    pub comparison: Option<Comparison>,
     pub verdict: Option<Verdict>,
 }
 
@@ -55,12 +52,6 @@ fn ridden(db: &Db, a: &Activity, tz: i32) -> Result<Ridden> {
     Ok(Ridden { efforts: found, planned, test: false })
 }
 
-fn side(a: &Activity, r: &Ridden) -> RideSide {
-    let set = r.efforts.as_ref().filter(|e| e.is_set() && !(a.sport.is_outdoor_cycling() && e.source == EffortSource::Power));
-    let reps = set.zip(a.ftp_w).and_then(|(e, ftp)| e.reps(ftp));
-    RideSide::new(a, reps)
-}
-
 fn get(db: &Db, id: &str) -> Result<Activity> {
     storage::get::<Activity>(&db.conn(), id)?.filter(|a| !a.deleted).ok_or_else(|| "Activity not found".into())
 }
@@ -78,17 +69,6 @@ pub fn insight_for(db: &Db, id: &str, tz: i32) -> Result<RideInsight> {
         let conn = db.conn();
         (storage::list::<Activity>(&conn)?, crate::thresholds::snapshot(&conn))
     };
-    let now = side(&a, &r);
-    let comparison = match best_match(&a, now.reps.as_ref(), &all) {
-        // An earlier ride that can't be read takes nothing from this one.
-        Some(b) => ridden(db, b, tz)
-            .inspect_err(|e| log::warn!("ride_insight: cannot compare with {}: {e}", b.id))
-            .ok()
-            .map(|r| compare(now, side(b, &r))),
-        None => None,
-    }
-    // The two rides turn out to be different things.
-    .filter(|c| c.says.is_some());
     let day = Day::of_ms(a.start_time, tz);
     let usual = aerobic::level(&all, tz, day, !a.sport.is_outdoor_cycling(), Some(&a.id))
         // today's reference, as on Progress
@@ -97,10 +77,9 @@ pub fn insight_for(db: &Db, id: &str, tz: i32) -> Result<RideInsight> {
         activity: &a,
         efforts: r.efforts.as_ref(),
         planned: r.planned,
-        comparison: comparison.as_ref(),
         usual,
     });
-    Ok(RideInsight { efforts: r.efforts, comparison, verdict: v })
+    Ok(RideInsight { efforts: r.efforts, verdict: v })
 }
 
 #[tauri::command]
@@ -110,17 +89,6 @@ pub async fn ride_insight(app: AppHandle, id: String, tz_offset_min: i32) -> Res
         insight_for(&app.state::<Db>(), &id, tz_offset_min)
     })
     .await
-}
-
-fn compare_for(db: &Db, id: &str, other: &str, tz: i32) -> Result<Comparison> {
-    let (a, b) = (get(db, id)?, get(db, other)?);
-    Ok(compare(side(&a, &ridden(db, &a, tz)?), side(&b, &ridden(db, &b, tz)?)))
-}
-
-/// The ride against one the rider picked.
-#[tauri::command]
-pub async fn ride_compare(app: AppHandle, id: String, other: String, tz_offset_min: i32) -> Result<Comparison> {
-    blocking(app, move |app| compare_for(&app.state::<Db>(), &id, &other, tz_offset_min)).await
 }
 
 /// The best power per duration from `from` to `to`, both included; `None` = no limit.
@@ -158,7 +126,8 @@ pub async fn block_reviews(app: AppHandle, tz_offset_min: i32) -> Result<Vec<Blo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testutil::{DAY_MS, NOW, activity, endurance, new_activity, sample, session, store_with_fit, test_db};
+    use velo_core::analytics::efforts::EffortSource;
+    use crate::testutil::{NOW, activity, endurance, new_activity, sample, session, store_with_fit, test_db};
     use velo_core::activity::{NewActivity, Source, Sport};
     use velo_core::ride::Sample;
 
@@ -175,20 +144,13 @@ mod tests {
     }
 
     #[test]
-    fn a_ride_its_efforts_and_the_one_before() {
+    fn a_ride_and_its_efforts() {
         let db = test_db();
-        store_reps(&db, "before", NOW - 30 * DAY_MS, 4, 270.0);
         store_reps(&db, "now", NOW, 6, 272.0);
         let i = insight_for(&db, "now", 0).unwrap();
         let e = i.efforts.unwrap();
         assert_eq!((e.source, e.main.len()), (EffortSource::Power, 6));
-        let c = i.comparison.unwrap();
-        assert_eq!((c.then.id.as_str(), c.then.reps.unwrap().count), ("before", 4));
-        assert!(c.says.unwrap().starts_with("Two more efforts, the same power"));
         assert!(i.verdict.unwrap().headline.starts_with("6 × 3 min at 27"));
-        // Picked by hand, the other way round.
-        assert!(compare_for(&db, "before", "now", 0).unwrap().says.unwrap().starts_with("Two fewer efforts"));
-        assert!(compare_for(&db, "now", "gone", 0).is_err());
     }
 
     #[test]

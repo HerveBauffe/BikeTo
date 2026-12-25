@@ -12,7 +12,6 @@
 use serde::{Deserialize, Serialize};
 
 use super::aerobic::steady_ratio;
-use super::efforts::{self, Reps};
 use super::power::bests_after;
 use crate::hr_zones::{HR_ZONE_COUNT, HrZones};
 use crate::ride::Sample;
@@ -120,9 +119,6 @@ pub struct RideAnalysis {
     /// Metres climbed, from the FIT file (D-58); `None` without altitude.
     #[serde(default)]
     pub ascent_m: Option<f64>,
-    /// The ride's repeated efforts, found in its power; `None` when nothing stands out.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reps: Option<Reps>,
     /// Watts per heartbeat in the steady parts ([`steady_ratio`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aerobic: Option<f64>,
@@ -223,11 +219,6 @@ pub fn analyze(input: &AnalysisInput) -> RideAnalysis {
         hr_zone_s,
         seiler_s,
         hr_source,
-        reps: ftp.and_then(|f| {
-            let hr: Vec<Option<f64>> = samples.iter().map(valid_hr).collect();
-            // a couple of long efforts in an outdoor ride are no set
-            efforts::find(&power, &hr, &[], f, false).filter(|e| e.is_set())?.reps(f)
-        }),
         aerobic: input.hr.and_then(|hr| steady_ratio(&power, samples, &hr)),
         bests_after_1000: bests_after(&power, 1000.0),
         bests_after_1500: bests_after(&power, 1500.0),

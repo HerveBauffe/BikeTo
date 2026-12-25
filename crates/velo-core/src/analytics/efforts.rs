@@ -3,12 +3,11 @@
 //! power itself. An outdoor ride breaks into dozens of short surges, so without a regular
 //! pattern only efforts of a few minutes count, and often nothing does.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use super::aerobic::median;
 use super::workout_fit::{Lap, WorkoutFit};
 use crate::workout::{Segment, SegmentKind};
-use crate::zones::zone_index;
 
 /// A planned step from this share of FTP is part of an effort: tempo and up.
 const PLAN_HARD: f64 = 0.76;
@@ -65,17 +64,12 @@ pub struct Efforts {
     pub main: Vec<usize>,
 }
 
-/// A main set in short, stored per ride to find the ones alike.
-#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+/// A main set in short.
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Reps {
     pub count: u32,
     pub length_s: u32,
     pub watts: f64,
-    /// Zone index, 0 = Z1.
-    pub zone: usize,
-    /// Mean of the efforts' highest heart rates.
-    pub max_hr: Option<f64>,
 }
 
 impl Efforts {
@@ -91,22 +85,19 @@ impl Efforts {
     }
 
     /// The main set in short; `None` when fewer than two of its efforts were ridden.
-    pub fn reps(&self, ftp_w: f64) -> Option<Reps> {
+    pub fn reps(&self) -> Option<Reps> {
         let main: Vec<(&Effort, f64)> =
             self.main.iter().map(|&i| &self.list[i]).filter_map(|e| Some((e, e.avg_w?))).collect();
-        if main.len() < 2 || ftp_w <= 0.0 {
+        if main.len() < 2 {
             return None;
         }
         let time: f64 = main.iter().map(|(e, _)| f64::from(e.ridden_s)).sum();
         let watts = main.iter().map(|(e, w)| w * f64::from(e.ridden_s)).sum::<f64>() / time;
         let mut lengths: Vec<f64> = main.iter().map(|(e, _)| f64::from(e.ridden_s)).collect();
-        let hr: Vec<f64> = main.iter().filter_map(|(e, _)| e.max_hr).collect();
         Some(Reps {
             count: main.len() as u32,
             length_s: median(&mut lengths).round() as u32,
             watts,
-            zone: zone_index(watts / ftp_w),
-            max_hr: (hr.len() * 2 > main.len()).then(|| hr.iter().sum::<f64>() / hr.len() as f64),
         })
     }
 }
@@ -316,11 +307,11 @@ mod tests {
         for (on, w, off, n) in [(180, 270.0, 180, 6), (40, 290.0, 20, 7), (30, 300.0, 30, 11), (600, 235.0, 300, 3)] {
             let e = found(&ride(&reps_of(on, w, off, n)), &[]).unwrap();
             assert_eq!(e.source, EffortSource::Power);
-            let r = e.reps(FTP).unwrap();
+            let r = e.reps().unwrap();
             assert_eq!(r.count as usize, n, "{on} s");
             assert!(r.length_s.abs_diff(on as u32) <= 1, "{} for {on} s", r.length_s);
             assert!(close(r.watts, w, 6.0), "{} for {w}", r.watts);
-            assert_eq!(r.max_hr, Some(150.0));
+            assert!(e.list.iter().all(|x| x.max_hr == Some(150.0)));
         }
     }
 
@@ -332,7 +323,7 @@ mod tests {
         let e = found(&mixed, &[]).unwrap();
         assert_eq!(e.list.len(), 1);
         assert!(close(e.list[0].avg_w.unwrap(), 240.0, 3.0));
-        assert_eq!((e.reps(FTP), e.is_set()), (None, false));
+        assert_eq!((e.reps(), e.is_set()), (None, false));
         // Outdoors, short efforts alike are the road's.
         assert_eq!(find(&ride(&reps_of(40, 290.0, 20, 7)), &[], &[], FTP, true), None);
         assert_eq!(found(&[], &[]), None);
@@ -398,8 +389,7 @@ mod tests {
         assert_eq!((last.ridden_s, last.planned_s, last.avg_w), (0, Some(180), None));
         assert!(close(e.list[3].target_w.unwrap(), 270.0, 1e-6));
         assert!(close(e.list[3].avg_w.unwrap(), 270.0, 1e-6));
-        assert_eq!(e.reps(FTP).unwrap().count, 3);
-        assert_eq!(e.reps(FTP).unwrap().max_hr, None);
+        assert_eq!(e.reps().unwrap().count, 3);
     }
 
     #[test]

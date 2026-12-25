@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareRows, effortLength, effortRows, effortsTitle, isUnder, type Effort, type Efforts, type RideSide } from "./rideInsight";
+import { effortLength, effortRows, effortsTitle, isUnder, type Effort, type Efforts } from "./rideInsight";
 
 const effort = (start: number, s: number, avgW: number | null, targetW: number | null = 320, maxHr: number | null = 188): Effort =>
   ({ start, end: start + (avgW == null ? 0 : s), riddenS: avgW == null ? 0 : s, plannedS: s, avgW, targetW, maxHr });
@@ -26,17 +26,5 @@ describe("efforts", () => {
   });
   it("judges as the step table", () => {
     expect([isUnder(311, 320), isUnder(300, 320), isUnder(140, 150), isUnder(null, 320), isUnder(300, null)]).toEqual([false, true, false, false, false]);
-  });
-});
-
-describe("comparison", () => {
-  const side = (p: Partial<RideSide>): RideSide => ({ id: "a", startTime: 0, name: "", movingS: 5400, avgW: 200, avgHr: 150, rpe: null, reps: null, ...p });
-  const reps = { count: 6, lengthS: 180, watts: 296.4, zone: 4, maxHr: 188.2 };
-  it("compares the efforts, or the whole ride", () => {
-    expect(compareRows({ now: side({ reps }), then: side({ reps: { ...reps, count: 4, maxHr: null } }), says: null })).toEqual([
-      { label: "Efforts", then: "4 × 3 min", now: "6 × 3 min" }, { label: "Power", then: "296 W", now: "296 W" },
-    ]);
-    expect(compareRows({ now: side({ reps, rpe: 8 }), then: side({ rpe: 6, avgHr: null }), says: null }).map((r) => [r.label, r.then, r.now]))
-      .toEqual([["Time", "1 h 30", "1 h 30"], ["Average power", "200 W", "200 W"], ["Effort", "6/10", "8/10"]]);
   });
 });

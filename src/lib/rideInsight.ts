@@ -1,7 +1,7 @@
-// What a ride taught: its efforts, the ride it compares with and its verdict. Types mirror
-// src-tauri/src/insights.rs and velo-core/src/analytics/{efforts,compare,verdict}.rs by hand.
+// What a ride taught: its efforts and its verdict. Types mirror
+// src-tauri/src/insights.rs and velo-core/src/analytics/{efforts,verdict}.rs by hand.
 import { invoke } from "@tauri-apps/api/core";
-import { tzOffsetMin, type Reps } from "./analytics";
+import { tzOffsetMin } from "./analytics";
 
 /** Samples `start`..`end` (exclusive); `riddenS` 0 = a planned effort left out, `avgW` null = that, or no power. */
 export interface Effort {
@@ -14,16 +14,10 @@ export interface Efforts {
   /** Indices of the main set: the efforts of one length with the most time. */
   main: number[];
 }
-export interface RideSide {
-  id: string; startTime: number; name: string; movingS: number;
-  avgW: number | null; avgHr: number | null; rpe: number | null; reps: Reps | null;
-}
-export interface Comparison { now: RideSide; then: RideSide; says: string | null }
 export interface Verdict { headline: string; facts: string[] }
-export interface RideInsight { efforts: Efforts | null; comparison: Comparison | null; verdict: Verdict | null }
+export interface RideInsight { efforts: Efforts | null; verdict: Verdict | null }
 
 export const rideInsight = (id: string) => invoke<RideInsight>("ride_insight", { id, tzOffsetMin: tzOffsetMin() });
-export const rideCompare = (id: string, other: string) => invoke<Comparison>("ride_compare", { id, other, tzOffsetMin: tzOffsetMin() });
 
 /** An effort's length as one says it: "30 s", "3 min", "7 min 15" (long ones to 15 s). */
 export function effortLength(s: number): string {
@@ -74,29 +68,3 @@ export function effortsTitle(e: Efforts): string {
   const same = Math.max(...lengths) - Math.min(...lengths) <= 0.1 * Math.max(...lengths);
   return same ? `${main.length} × ${effortLength([...lengths].sort((a, b) => a - b)[Math.floor(lengths.length / 2)])}` : `${main.length} efforts`;
 }
-
-/** The rows of the comparison: a label, then, now. Rows without both figures are left out. */
-export function compareRows(c: Comparison): { label: string; then: string; now: string }[] {
-  const { now, then } = c;
-  const w = (v: number | null | undefined) => (v == null ? null : `${Math.round(v)} W`);
-  const n = (v: number | null | undefined) => (v == null ? null : String(Math.round(v)));
-  const alike = now.reps && then.reps;
-  const rows: [string, string | null, string | null][] = alike
-    ? [
-        ["Efforts", `${then.reps!.count} × ${effortLength(then.reps!.lengthS)}`, `${now.reps!.count} × ${effortLength(now.reps!.lengthS)}`],
-        ["Power", w(then.reps!.watts), w(now.reps!.watts)],
-        ["Peak heart rate", n(then.reps!.maxHr), n(now.reps!.maxHr)],
-      ]
-    : [
-        ["Time", hours(then.movingS), hours(now.movingS)],
-        ["Average power", w(then.avgW), w(now.avgW)],
-        ["Average heart rate", n(then.avgHr), n(now.avgHr)],
-      ];
-  rows.push(["Effort", then.rpe == null ? null : `${then.rpe}/10`, now.rpe == null ? null : `${now.rpe}/10`]);
-  return rows.filter((r): r is [string, string, string] => r[1] != null && r[2] != null).map(([label, t, o]) => ({ label, then: t, now: o }));
-}
-
-const hours = (s: number) => {
-  const m = Math.round(s / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
-};

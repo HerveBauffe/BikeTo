@@ -122,7 +122,7 @@ Don't want it? Turn it off in **Settings › Training**.
 
 At the end of a training block, a **review** shows what you rode against the plan, what changed, and what comes next. Open it from Today during the week that follows, or from Load at any time.
 
-Open a ride to see how it went in a sentence or two, its chart, its average, maximum and time in zones for power and heart rate, and its best efforts from 5 seconds to 1 hour, coloured by zone. BikeTo also finds the intervals you rode, with or without a plan, and compares the ride with the last one of the same kind, or with any ride you pick. All this is for you to read: it doesn't change your plan.
+Open a ride to see how it went in a sentence or two, its chart, its average, maximum and time in zones for power and heart rate, and its best efforts from 5 seconds to 1 hour, coloured by zone. BikeTo also finds the intervals you rode, with or without a plan. All this is for you to read: it doesn't change your plan.
 
 Charts that go back in time scroll sideways: drag them with a finger, or use a trackpad, or Shift and the mouse wheel. On the fitness chart and on a ride's own chart, pinch with two fingers to zoom, or use Ctrl and the wheel. The month and the days at the top of Today turn the same way.
 

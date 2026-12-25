@@ -3,7 +3,6 @@
 
 use serde::Serialize;
 
-use super::compare::{Comparison, count, sentence};
 use super::efforts::{EffortSource, Efforts};
 use crate::activity::Activity;
 use crate::plan::expected_rpe;
@@ -34,7 +33,6 @@ pub struct VerdictInput<'a> {
     pub efforts: Option<&'a Efforts>,
     /// Planned time (s) and TSS of the session it stands for.
     pub planned: Option<(u32, f64)>,
-    pub comparison: Option<&'a Comparison>,
     /// Watts per beat of the other rides of the last six weeks, same place, and the heart
     /// rate to give them for.
     pub usual: Option<(f64, u32)>,
@@ -56,10 +54,6 @@ pub fn verdict(input: &VerdictInput) -> Option<Verdict> {
         // Nothing planned, no efforts: the steady part, if any.
         return aerobic.map(|(says, _)| Verdict { headline: says, facts: feeling(a).into_iter().collect() });
     };
-    facts.extend(input.comparison.and_then(|c| {
-        let says = c.says.as_deref()?;
-        Some(format!("Against last time: {}", lower_first(says)))
-    }));
     facts.extend(feeling(a));
     facts.extend(aerobic.filter(|(_, unusual)| *unusual).map(|(says, _)| says));
     facts.truncate(2);
@@ -70,7 +64,7 @@ pub fn verdict(input: &VerdictInput) -> Option<Verdict> {
 fn set(input: &VerdictInput) -> Option<super::efforts::Reps> {
     let outdoors = input.activity.sport.is_outdoor_cycling();
     let e = input.efforts.filter(|e| e.is_set() && !(outdoors && e.source == EffortSource::Power))?;
-    e.reps(input.activity.ftp_w?).filter(|r| r.count >= 3)
+    e.reps().filter(|r| r.count >= 3)
 }
 
 /// The headline of a workout with efforts, and the watts behind it.
@@ -173,11 +167,6 @@ fn feeling(a: &Activity) -> Option<String> {
     })
 }
 
-fn lower_first(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map_or(String::new(), |f| f.to_lowercase().chain(c).collect())
-}
-
 /// An effort's length as one says it: long ones to 15 s.
 fn rounded(s: u32) -> u32 {
     if s >= 120 { (s + 7) / 15 * 15 } else { s }
@@ -194,12 +183,23 @@ fn length(s: u32) -> String {
     }
 }
 
+/// Small numbers in words.
+fn count(n: u32) -> String {
+    const WORDS: [&str; 10] = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+    WORDS.get(n as usize).map_or_else(|| n.to_string(), |w| w.to_string())
+}
+
+/// `s` with a capital and a full stop.
+fn sentence(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map_or(String::new(), |f| f.to_uppercase().chain(c).collect::<String>() + ".")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::activity::Sport;
     use crate::analytics::RideAnalysis;
-    use crate::analytics::compare::{RideSide, compare};
     use crate::analytics::efforts::Effort;
     use crate::analytics::testutil::{act, d};
 
@@ -228,7 +228,7 @@ mod tests {
     }
 
     fn input<'a>(a: &'a Activity, e: Option<&'a Efforts>) -> VerdictInput<'a> {
-        VerdictInput { activity: a, efforts: e, planned: Some((5400, 90.0)), comparison: None, usual: None }
+        VerdictInput { activity: a, efforts: e, planned: Some((5400, 90.0)), usual: None }
     }
 
     fn headline(a: &Activity, watts: &[f64]) -> String {
@@ -267,18 +267,9 @@ mod tests {
         let mut a = ride();
         a.rpe = Some(8);
         let e = efforts(EffortSource::Plan, &[290.0; 6]);
-        let side = |n: f64| {
-            let mut x = ride();
-            x.avg_power_w = Some(n);
-            RideSide::new(&x, None)
-        };
-        let c = compare(side(200.0), side(200.0));
-        let mut i = input(&a, Some(&e));
-        let v = verdict(&i).unwrap();
+        a.analysis = Some(RideAnalysis { aerobic: Some(1.2), ..Default::default() });
+        let v = verdict(&VerdictInput { usual: Some((1.4, 150)), ..input(&a, Some(&e)) }).unwrap();
         assert_eq!(v.facts, ["290 W on average, 320 W planned.", "It felt harder than its load suggests: 8 out of 10, for about 5."]);
-        i.comparison = Some(&c);
-        assert_eq!(verdict(&i).unwrap().facts[1], "Against last time: the same power.");
-        assert_eq!(verdict(&i).unwrap().facts.len(), 2);
     }
 
     #[test]

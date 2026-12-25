@@ -121,7 +121,6 @@ pub fn run() {
             analytics::activity_workout,
             analytics::ride_profiles,
             insights::ride_insight,
-            insights::ride_compare,
             insights::power_curve_period,
             insights::block_reviews,
             analytics::activity_import_pick,
